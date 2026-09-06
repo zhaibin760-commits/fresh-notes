@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<!-- 只允许本地资源，防远程脚本/样式注入。脚本一律外部加载（script-src 已不含 unsafe-inline）；
+     style 那条去不掉——便签色层配色、Reveal 光晕位置都要由 JS 写 style 属性 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+<title>清新便签</title>
+<style>
+  /* ---------- 配色令牌 ----------
+     浅色是默认值，深色只在文件末尾 [data-appearance="dark"] 里换令牌，
+     下面的规则一律不再写死颜色，深浅两套才不会漏改 */
+  :root {
+    --accent: #5a94e8; /* 界面强调色：dock 染色/外发光、置顶状态点、深色档选中段。
+                          单色档 = 用户选的主题色，多彩档回落到色板首色（真值见 r/store.js 的 chromeAccent） */
+    /* 文字层级按 Fluent TextFillColorPrimary/Secondary/Tertiary 的语义分档，
+       色相沿用本应用的蓝灰；半透明底上白纱会抬亮文字，所以档位必须靠明度拉开：
+       primary(正文)≥5:1、secondary(标题/标签/链接)≥4.5:1、tertiary(图标/提示)≥3:1 */
+    --ink: #3d5163;          /* 全局正文 */
+    --ink-strong: #374c5e;   /* 便签正文 */
+    --ink-muted: #3d5a74;    /* 标题、分段按钮文字 */
+    --ink-soft: #52718d;     /* 标题栏按钮 */
+    --ink-label: #55708a;    /* 设置面板小标题 */
+    --ink-faint: #5c7a96;    /* 空状态 */
+    --link: #2f5c95;         /* 撤销按钮、缩放手柄 */
+    --pin-ink: #2f5c95;
+    --seg-on-ink: #2f5c95;
+    --tint-mix: #ffffff;           /* 单色模式混浅底时的基色 */
+    /* 单色卡片底：28% 时比多彩那几组粉彩还淡，用户反馈"淡得没有多色好看"，提到 45%。
+       这里只是 JS 上色前的首帧兜底，实际值由 r/palette.js 的 monoTint() 算出后写成 --mono-tint */
+    --mono-tint: color-mix(in srgb, var(--accent) 45%, var(--tint-mix));
+    --tint-a: 0.74;                /* 便签色层不透明度：留四分之一让 Mica 的壁纸色调透上来 */
+    --paper: linear-gradient(165deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 60%);
+    --hairline: rgba(255, 255, 255, 0.30);
+    --edge-light: rgba(255, 255, 255, 0.75);
+    --note-shadow: 0 8px 24px rgba(80, 120, 165, 0.16), 0 24px 48px -12px rgba(80, 120, 165, 0.14);
+    --note-shadow-hover: 0 8px 20px rgba(110, 155, 200, 0.28);
+    --drag-shadow: 0 18px 40px rgba(80, 120, 165, 0.35), 0 6px 16px rgba(80, 120, 165, 0.25);
+    --shell-shade: linear-gradient(165deg, rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.07) 45%, rgba(255, 255, 255, 0.11) 100%);
+    --shell-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.40);
+    --btn-hover-bg: rgba(255, 255, 255, 0.85);
+    --btn-hover-ink: var(--link);
+    --btn-hover-shadow: 0 3px 8px rgba(100, 155, 205, 0.25);
+    /* 置顶按下：中性按压片，不铺主题色。它是"状态"不是"强调"，之前那层写死的浅蓝
+       在浅色 Mica 上读起来就是"一块蓝底"。和悬停的区分靠内凹 + 右下角那颗 accent 点 */
+    --pin-bg: rgba(255, 255, 255, 0.94);
+    --pin-inset: inset 0 1px 2px rgba(24, 32, 46, 0.16), inset 0 0 0 1px rgba(24, 32, 46, 0.10);
+    --reveal: rgba(255, 255, 255, 0.30);
+    --scroll-thumb: rgba(140, 180, 215, 0.4);
+    --ph-bg: rgba(140, 175, 210, 0.10);
+    --ph-line: rgba(110, 150, 190, 0.35);
+    --hover-fill: rgba(255, 255, 255, 0.7);
+    --ring: #ffffff;                        /* 选中环与卡片之间的那道空隙 */
+    /* 浮层必须比卡片实：Mica 只取色不模糊，0.88 会把底下便签的色点透成鬼影圈 */
+    --panel-bg: rgba(252, 253, 255, 0.95);
+    --panel-shadow: 0 10px 30px rgba(80, 120, 165, 0.30), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+    --toast-bg: rgba(255, 255, 255, 0.95);
+    --toast-shadow: 0 6px 18px rgba(90, 130, 170, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+    --seg-bg: rgba(120, 155, 190, 0.12);
+    --seg-on-bg: #ffffff;
+    --seg-on-shadow: 0 1px 4px rgba(80, 120, 165, 0.25);
+    --title-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+    --logo-shadow: 0 3px 6px rgba(110, 168, 240, 0.45);
+    /* dock：ColorOS 16 那套配方 —— 不做折射，靠"薄纱 + 厚模糊 + 双色 rim + 内外光晕"叠出来。
+       调研结论：这代 ColorOS 没有 lensing，真折射是 iOS 26 那一味，所以这里不碰 SVG 位移 */
+    --dock-fill: radial-gradient(130% 62% at 50% -18%, rgba(255, 255, 255, 0.85), transparent 62%),
+      color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.40));
+    --dock-blur: blur(14px) saturate(1.7) brightness(1.03);
+    /* 1.5px 上缘白高光 + 下缘暗边（双色 rim）+ 向内白晕 + 1px 玻璃壁 */
+    --dock-edge: inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.95),
+      inset 0 -1.5px 1px -0.5px rgba(24, 32, 46, 0.22),
+      inset 0 0 22px -6px rgba(255, 255, 255, 0.75),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.30);
+    --dock-glow: 0 0 20px 1px color-mix(in srgb, var(--accent) 32%, transparent),
+      0 10px 24px rgba(50, 78, 108, 0.22);
+    --dock-glow-hover: 0 0 26px 2px color-mix(in srgb, var(--accent) 42%, transparent),
+      0 14px 30px rgba(50, 78, 108, 0.26);
+    --dock-ink: var(--link);
+    --dock-reveal: rgba(255, 255, 255, 0.55);
+    /* 勾选框底色（只在单色档生效，多彩档由 r/board.js 按卡片色点写 --chk-c）：
+       直接用 --accent 是中蓝，白勾只有 3.07、深墨又和底糊成一片。浅档压深一档配白勾、
+       深档提亮一档配深墨（Material 3 的 tone 配对）。下面两个是首帧兜底，
+       真值由 r/palette.js 的 inkOn()/chkFill() 按对比度算 */
+    --chk-fill: #456fac;
+    --chk-ink: #ffffff;
+    --close-bg: rgba(255, 130, 150, 0.92);
+    --chip-inset: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+    /* 已完成待办的正文色单独一档：整卡压 opacity 会把正文对比度拉到 AA 以下，
+       只能靠"换成更亮的一档颜色"来做"变淡"的观感。取值按最深/最亮那张卡反解，
+       含单色模式（单色卡底比粉彩深，见 r/palette.js 的 monoTint） */
+    --ink-done: #3b566b;
+    --chk-line: rgba(58, 90, 116, 0.85);   /* 未勾选框的描边：要守住 1.4.11 的 3:1，淡纱版实测只有 1.8 */
+    /* 显示密度：字号、留白、间距一起换档（值在文件末尾 [data-density] 里覆盖）。
+       卡片内的规则一律只读这些令牌，新样式别再写死尺寸 */
+    --fs-body: 14px;
+    --note-gap: 10px;
+    --pad-head: 10px 12px 0;
+    --pad-body: 7px 13px 13px;
+    --note-min-h: 74px;
+    /* 底部留白要超过 dock 的占用高度（bottom 44 + 高 48 = 92），否则最后一张卡片被压住 */
+    --board-pad: 14px 18px 96px; /* 顶部留足 focus 外发光空间：原 8px 会裁掉发光上半，最顶卡看起来方 */
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+  html, body { height: 100%; background: transparent; overflow: hidden;
+    border-radius: 8px; /* 与 DWM 系统圆角一致，避免露材缝 */
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; color: var(--ink); }
+
+  /* ---------- 玻璃外壳：Mica 提供真毛玻璃，DOM 层只加一层薄薄的提亮/压暗 ---------- */
+  .shell {
+    height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 8px;
+    background: var(--shell-shade);
+    box-shadow: var(--shell-edge);
+  }
+  /* 最小化：缩小+下移+淡出，模拟被吸进任务栏（透明窗口 DWM 不播默认动画，自己做） */
+  .shell.minimizing {
+    animation: shell-minimize 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+  @keyframes shell-minimize {
+    from { transform: scale(1) translateY(0); opacity: 1; }
+    to { transform: scale(0.82) translateY(50px); opacity: 0; }
+  }
+  /* 从任务栏恢复时的 scale 弹入：GPU 合成层动画，不掉帧；cubic-bezier 自带过冲 */
+  .shell.restoring {
+    animation: shell-restore 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  @keyframes shell-restore {
+    from { transform: scale(0.9); opacity: 0.3; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* ---------- 标题栏 ---------- */
+  .titlebar {
+    -webkit-app-region: drag;
+    display: flex; align-items: center; gap: 9px;
+    padding: 14px 12px 6px 18px; flex: 0 0 auto;
+  }
+  .logo {
+    width: 22px; height: 22px; border-radius: 7px;
+    object-fit: contain;
+    filter: drop-shadow(var(--logo-shadow));
+  }
+  .title { font-size: 14px; font-weight: 600; letter-spacing: 2px; color: var(--ink-muted);
+    text-shadow: var(--title-shadow); flex-shrink: 0; white-space: nowrap; } /* 搜索框展开时不挤标题 */
+  .titlebar .spacer { flex: 1; }
+  .tbtn {
+    -webkit-app-region: no-drag; position: relative;
+    width: 32px; height: 32px; border: none; border-radius: 10px;
+    background: transparent; cursor: pointer;
+    display: grid; place-items: center;
+    color: var(--ink-soft); transition: all 0.15s ease;
+  }
+  .tbtn svg { display: block; }
+  .tbtn:hover { background: var(--btn-hover-bg); color: var(--btn-hover-ink);
+    box-shadow: var(--btn-hover-shadow); }
+  .tbtn.close:hover { background: var(--close-bg); color: #fff; }
+  .tbtn:active { transform: scale(0.92); transition-duration: 0.08s; }
+  .tbtn.pin.on { background: var(--pin-bg); color: var(--pin-ink);
+    box-shadow: var(--pin-inset); }
+  /* 状态点：按下后底色是中性按压片，光靠内凹分不出"悬停"和"已置顶" */
+  .tbtn.pin.on::after { content: ''; position: absolute; right: 5px; bottom: 5px;
+    width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+  /* 搜索：放大镜常显，点击展开输入框；宽度过渡而非 display 切换，动画顺 */
+  .search-wrap { display: flex; align-items: center; -webkit-app-region: no-drag; }
+  .search-input {
+    width: 0; opacity: 0; padding: 0; border: none; border-radius: 9px;
+    background: var(--btn-hover-bg); color: var(--ink-soft);
+    font-size: 13px; font-family: inherit; outline: none; pointer-events: none;
+    transition: width 0.2s ease, opacity 0.15s ease, padding 0.2s ease;
+  }
+  .search-wrap.open .search-input { width: clamp(110px, 20vw, 180px); opacity: 1; padding: 6px 10px; margin-right: 3px; pointer-events: auto; }
+  .search-input::placeholder { color: var(--ink-muted); }
+  .search-input:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  /* 搜索过滤：不匹配的卡直接隐藏，只显示命中的 */
+  .note.search-hidden { display: none; }
+  /* 虚拟滚动：视口外的卡片隐藏，减少绘制成本。layoutBoard 测量前会临时移除 */
+  .note.virtual-hidden { display: none; }
+
+  /* ---------- 右下角功能键：新建便签 / 新建待办（一颗 FAB 壳里放两个动作） ---------- */
+  .dock {
+    position: fixed; right: 18px; bottom: 44px; z-index: 40;
+    display: flex; align-items: center; height: 48px; padding: 0 3px;
+    border-radius: 16px; cursor: default; -webkit-app-region: no-drag;
+    background: var(--dock-fill);
+    backdrop-filter: var(--dock-blur);
+    box-shadow: var(--dock-glow), var(--dock-edge);
+    transition: box-shadow 0.15s ease;
+  }
+  .dock:hover { box-shadow: var(--dock-glow-hover), var(--dock-edge); }
+  /* 跟手柔光：和便签 .note::after 同一套 Fluent Reveal，压在玻璃上、图标下 */
+  .dock::before {
+    content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit;
+    background: radial-gradient(80px circle at var(--mx, 78%) var(--my, 40%),
+      var(--dock-reveal), transparent 60%);
+    opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+  }
+  .dock:hover::before { opacity: 1; }
+  /* 边缘亮线：mask 把中间挖空只留 1.2px 环带，亮线跟着鼠标位置走 */
+  .dock::after {
+    content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit;
+    padding: 1.2px; pointer-events: none;
+    background: radial-gradient(110px circle at var(--mx, 78%) var(--my, 40%), #fff, transparent 52%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
+  .dock button {
+    position: relative; z-index: 1;
+    width: 42px; height: 42px; border: none; border-radius: 13px;
+    background: transparent; color: var(--dock-ink); cursor: pointer;
+    display: grid; place-items: center;
+    transition: background 0.15s ease, transform 0.12s ease;
+  }
+  .dock button svg { display: block; }
+  .dock button:hover { background: color-mix(in srgb, var(--dock-ink) 16%, transparent); }
+  .dock button:active { transform: scale(0.9); transition-duration: 0.08s; }
+  /* 焦点环跟着前景色走：玻璃底上再画主题色会和染色糊成一团 */
+  .dock button:focus-visible { outline: 2px solid var(--dock-ink); outline-offset: -3px; }
+  .dock .sep { position: relative; z-index: 1; width: 1px; height: 22px;
+    background: color-mix(in srgb, var(--dock-ink) 32%, transparent); }
+
+  /* ---------- 便签卡片（瀑布流） ---------- */
+  /* 布局由 r/layout.js 手工接管：卡片绝对定位、逐行从左往右摆。
+     不用 CSS columns——它是先填满第一列再进第二列，视觉顺序和阅读习惯对不上 */
+  .board { position: relative; flex: 1; overflow-y: auto; padding: var(--board-pad); }
+  .board::-webkit-scrollbar { width: 6px; }
+  .board::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
+
+  /* 空状态：无便签时居中引导，纯 CSS 变量配色自动跟随深浅档 */
+  .empty {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; text-align: center; pointer-events: none;
+    animation: emptyIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .empty-icon { color: var(--ink-muted); opacity: 0.45; }
+  .empty-title { font-size: 15px; font-weight: 600; color: var(--ink-soft); letter-spacing: 1.5px; }
+  .empty-hint { font-size: 12.5px; color: var(--ink-muted); letter-spacing: 0.5px; }
+  @keyframes emptyIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  .note {
+    position: absolute; /* left/top/width 由 r/layout.js 写 */
+    border-radius: 15px; overflow: hidden;
+    /* 双层阴影：近影落地 + 远影悬浮（玻璃拟态规范） */
+    box-shadow: var(--note-shadow), inset 0 1px 0 var(--edge-light);
+    /* 玻璃切口内描边 */
+    border: 1px solid var(--hairline);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.18s ease;
+  }
+  /* 颜色层：卡片的全部底色都在这一层——background-color 是色板色（JS 写进 --tint-c，
+     换色可平滑过渡），background-image 是压在色板上的纸面高光，整层再用 --tint-a
+     半透明，Mica 的壁纸色调才透得上来。.note 自己不铺底，否则这层透明度会被底下的实色抵消 */
+  .note .tint { position: absolute; inset: 0; border-radius: inherit;
+    background-color: var(--tint-c, transparent); background-image: var(--paper);
+    opacity: var(--tint-a);
+    transition: background-color 0.25s ease, opacity 0.25s ease; }
+  .note .head, .note .body { position: relative; z-index: 1; }
+  /* 入场动画只给新建卡片；backwards 让 stagger 延迟期间保持隐藏 */
+  .note.pop-in { animation: pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 50ms); }
+  /* 删除：缩小淡出而非瞬间消失 */
+  .note.removing { opacity: 0; transform: scale(0.9); pointer-events: none; }
+  /* Fluent Reveal：柔光跟随鼠标掠过卡片。压在色层之上、文字之下（z-index 0 仍晚于 .tint 绘制），
+     盖在文字上会把正文对比度从 5.7 拉到 3.0 */
+  .note::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 0;
+    background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%),
+      var(--reveal), transparent 65%);
+    opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+  }
+  .note:hover::after { opacity: 1; }
+  .note:hover { transform: translateY(-2px);
+    box-shadow: var(--note-shadow-hover), inset 0 1px 0 var(--edge-light); }
+  @keyframes pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+
+  /* 拖拽排序：占位虚框 + 卡片悬浮跟手 + 松手弹性落位 */
+  .note-placeholder { position: absolute; border-radius: 15px;
+    background: var(--ph-bg);
+    border: 1.5px dashed var(--ph-line); }
+  .note.dragging-fixed { position: fixed; z-index: 50; margin: 0; pointer-events: none;
+    transform: scale(1.05) rotate(1.2deg);
+    box-shadow: var(--drag-shadow), inset 0 1px 0 var(--edge-light); }
+  .note.drop-pop { animation: dropPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes dropPop { from { transform: scale(1.08) rotate(1.5deg); }
+    to { transform: scale(1) rotate(0deg); } }
+
+  .note .head { display: flex; align-items: center; gap: 6px; padding: var(--pad-head); }
+  .note .dots { display: flex; align-items: center; gap: 6px; }
+  /* 单色档：色板在设置面板里，卡片上这一行隐藏但不销毁（销毁会打断拖拽排序）。
+     选择器必须比上面那条多一级，否则会被 display: flex 压过 */
+  [data-mode="mono"] .note .dots { display: none; }
+  .dot {
+    width: 14px; height: 14px; border-radius: 50%; cursor: pointer;
+    /* 色点是真正的 button（要能用 Tab 走到），先把 UA 那套按钮皮抹掉 */
+    appearance: none; padding: 0; font: inherit;
+    border: none; box-shadow: var(--chip-inset);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .dot:hover { transform: scale(1.25); }
+  .dot:active { transform: scale(0.85); transition-duration: 0.08s; }
+  /* 选中环：内圈留空隙，外圈用该色点自己的饱和色（JS 写进 --dot-ring）——
+     读起来是"选中了这个颜色"，而不是卡片上糊一个黑圈 */
+  .dot.on { box-shadow: 0 0 0 2px var(--ring), 0 0 0 3.5px var(--dot-ring, var(--link)), 0 1px 3px rgba(0, 0, 0, 0.2); }
+  /* 待办勾选框：未勾选只给描边，勾选后填"本卡色相的浓版"。--chk-c / --chk-ink-c 由
+     r/board.js 的 paintNoteColors 按色点写在 .note 上（Radix 同族 step 11），单色档不设这两个变量，
+     回落到全局 --chk-fill / --chk-ink */
+  .chk {
+    flex: 0 0 auto; width: 17px; height: 17px; padding: 0; appearance: none;
+    border: 1.5px solid var(--chk-line); border-radius: 5px;
+    background: transparent; color: transparent; cursor: pointer;
+    display: grid; place-items: center;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+      transform 0.12s ease;
+  }
+  .chk:hover { border-color: var(--chk-c, var(--accent)); }
+  .chk:active { transform: scale(0.88); transition-duration: 0.08s; }
+  .chk.on { border-color: transparent; color: var(--chk-ink-c, var(--chk-ink));
+    background: var(--chk-c, var(--chk-fill));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--chk-c, var(--accent)) 40%, transparent); }
+  /* 标题栏右侧操作区：拆出小窗 + 删除。贴右由这个 wrapper 负责，
+     小窗里 .pop 隐藏后删除键仍然贴右，不用为它再补一条 margin-left:auto */
+  .note .tools { margin-left: auto; display: flex; align-items: center; }
+  .note .del, .note .pop {
+    border: none; background: transparent; cursor: pointer;
+    /* button 不继承 color，不显式给就会沿用 UA 黑色，深色卡片上看不见 */
+    color: var(--ink-strong);
+    font-size: 12px; opacity: 0.35; border-radius: 7px; padding: 3px 6px;
+    transition: all 0.12s ease;
+  }
+  .note .del:hover, .note .pop:hover { opacity: 1; background: var(--hover-fill); }
+  .note .body {
+    min-height: var(--note-min-h); padding: var(--pad-body);
+    font-size: var(--fs-body); font-weight: 450; line-height: 1.6;
+    outline: none; user-select: text; white-space: pre-wrap;
+    /* 原来是 break-all，会把英文单词和 URL 从字母中间劈开。anywhere 只在真放不下时断，
+       并且参与 min-content 计算，不会被长串撑破列宽 */
+    overflow-wrap: anywhere; word-break: normal;
+    color: var(--ink-strong);
+    transition: color 0.2s ease;
+  }
+  /* 搜索高亮：便签自适应色下划线，inset shadow 从底部画线，padding-bottom 让线下移不挡字 */
+  .note .body mark {
+    background: transparent;
+    color: inherit;
+    padding: 0 1px 1px 1px;
+    box-shadow: inset 0 -2px 0 var(--hl-c, var(--accent, #5a94e8));
+    border-radius: 1px;
+  }
+  .note .body:empty::before { content: "写点什么…"; opacity: 0.38; }
+  /* 完成态：换一档更淡的字色 + 删除线。整卡压 opacity 会把正文打到 AA 以下，不能用 */
+  .note.done .body { color: var(--ink-done); text-decoration: line-through;
+    text-decoration-color: var(--chk-line); }
+  .note.todo .body:empty::before { content: "要做什么？"; }
+
+  .empty {
+    text-align: center; padding: 52px 0; color: var(--ink-faint); font-size: 13px;
+    letter-spacing: 1px; column-span: all; line-height: 2.2;
+  }
+  .empty .face { font-size: 34px; display: block; }
+
+  /* ---------- 右下角缩放手柄 ---------- */
+  .resize-handle {
+    position: fixed; right: 12px; bottom: 12px;
+    width: 20px; height: 20px; cursor: nwse-resize;
+    display: grid; place-items: center;
+    -webkit-app-region: no-drag;
+  }
+  .resize-handle::before {
+    content: ""; width: 9px; height: 9px;
+    border-right: 2.5px solid var(--link);
+    border-bottom: 2.5px solid var(--link);
+    border-bottom-right-radius: 5px;
+    opacity: 0; transition: opacity 0.15s;
+  }
+  .resize-handle:hover::before { opacity: 1; }
+
+  /* ---------- 提示条（撤销 / 失败） ---------- */
+  .toast {
+    position: fixed; left: 50%; bottom: 24px;
+    transform: translateX(-50%) translateY(6px);
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 16px; border-radius: 12px;
+    background: var(--toast-bg);
+    box-shadow: var(--toast-shadow);
+    color: var(--ink); font-size: 12.5px;
+    opacity: 0; pointer-events: none; transition: all 0.2s ease;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  .toast button {
+    border: none; background: transparent; cursor: pointer;
+    color: var(--link); font-weight: 600; font-size: 12.5px; padding: 2px 4px;
+  }
+  .toast button:hover { text-decoration: underline; }
+
+  /* ---------- 设置面板（右上角下拉卡片） ---------- */
+  .settings {
+    position: fixed; top: 48px; right: 12px; z-index: 60;
+    min-width: 208px; padding: 14px;
+    border-radius: 14px;
+    background: var(--panel-bg);
+    box-shadow: var(--panel-shadow);
+    opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none;
+    transform-origin: top right;
+    transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .settings.show { opacity: 1; transform: none; pointer-events: auto; }
+  .label { font-size: 12px; color: var(--ink-label); margin-bottom: 8px; letter-spacing: 1px; }
+  .settings .label:not(:first-child) { margin-top: 14px; }
+  .label-row { display: flex; align-items: center; justify-content: space-between; }
+  .label-row .label { margin-top: 14px; margin-bottom: 0; }
+  /* 标签行的右侧位现在只有"用预设"一个链接，吸管图标已挪进色板末尾 */
+  .row-links { display: flex; align-items: center; gap: 9px; }
+  .mini-link { border: none; background: transparent; cursor: pointer; font-family: inherit;
+    font-size: 11px; color: var(--link); padding: 0; letter-spacing: 0; transition: opacity 0.15s ease; }
+  .mini-link:hover { text-decoration: underline; }
+  /* "用预设"只在确实用了自定义色时才有意义，没用时整条淡出 */
+  .mini-link.gated { opacity: 0; pointer-events: none; }
+  .mini-link.gated.on { opacity: 1; pointer-events: auto; }
+  .seg { display: flex; background: var(--seg-bg); border-radius: 9px; padding: 3px; }
+  .seg button { flex: 1; border: none; border-radius: 7px; padding: 5px 0; font-size: 12.5px;
+    font-family: inherit; background: transparent; color: var(--ink-muted); cursor: pointer;
+    transition: all 0.15s ease; }
+  .seg.seg-3 button { font-size: 11.5px; letter-spacing: 0; }
+  .seg button.on { background: var(--seg-on-bg); color: var(--seg-on-ink); font-weight: 600;
+    box-shadow: var(--seg-on-shadow); }
+  .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 9px; margin-top: 10px; }
+  /* JS 注入的预设色块借 display:contents 直接成为 .swatches 的网格项 */
+  .contents { display: contents; }
+  .sw { width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer;
+    justify-self: center; box-shadow: var(--chip-inset);
+    transition: transform 0.12s ease; }
+  .sw:hover { transform: scale(1.15); }
+  .sw.on { box-shadow: 0 0 0 2px var(--ring), 0 0 0 3.5px var(--sw-c, var(--accent)), 0 1px 3px rgba(0, 0, 0, 0.2); }
+  /* 自定义色块：色板末尾的"自选颜色"开关，点开/收起下面的自制调色条 */
+  .sw-custom { position: relative; justify-self: center; width: 26px; height: 26px;
+    border: none; padding: 0; background: transparent; cursor: pointer; }
+  .sw-custom .face { position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 210deg, #e8746e, #e8965a, #e8c64a, #4caf7d, #3ab5b0,
+      #5a94e8, #9181e0, #e87ba0, #e8746e);
+    box-shadow: var(--chip-inset); transition: transform 0.12s ease, box-shadow 0.15s ease; }
+  .sw-custom:hover .face { transform: scale(1.15); }
+  .sw-custom.on .face { box-shadow: 0 0 0 2px var(--ring), 0 0 0 3.5px var(--sw-c, var(--accent)),
+      0 1px 3px rgba(0, 0, 0, 0.2); }
+  /* 屏幕取色的吸管：色板末尾的一格，跟色块同尺寸同手感；底色用中性浅档，
+     免得它看着像第 11 个"预设色"。抓屏那几百毫秒里置灰防连点 */
+  .sw-pick { width: 26px; height: 26px; border-radius: 50%; border: none; padding: 0;
+    justify-self: center; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--seg-bg); color: var(--ink-muted); cursor: pointer;
+    box-shadow: var(--chip-inset); transition: transform 0.12s ease, color 0.15s ease, opacity 0.15s ease; }
+  .sw-pick:hover { transform: scale(1.15); color: var(--link); }
+  .sw-pick:disabled { opacity: 0.4; pointer-events: none; }
+  /* 自制调色条：三根 RGB 滑杆代替系统取色对话框（对话框里那根吸管是 OS 控件，删不掉）。
+     display:grid 会盖掉 [hidden] 的 UA 规则，得自己补一条 */
+  .mixer { display: grid; gap: 6px; margin-top: 10px; }
+  .mixer[hidden] { display: none; }
+  .mix-row { display: flex; align-items: center; gap: 8px; }
+  .mix-name { width: 10px; font-size: 11px; color: var(--ink-muted); }
+  .mix-row input { flex: 1; height: 18px; accent-color: var(--accent); margin: 0; cursor: pointer; }
+  .mix-row em { width: 24px; font-size: 11px; font-style: normal; text-align: right;
+    color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 可达性：键盘焦点 + 系统减少动效 ---------- */
+  button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  /* 输入焦点用柔光外发光代替硬边框：颜色跟卡片色相走（多彩档用本卡浓色 --chk-c，
+     单色档回落主题色 --accent）。三层叠加：1px 半透明描边定界 + 28px 模糊外发光 +
+     顶部有色柔光，比 2px 实色蓝框柔和，且每张卡的光晕和自己协调 */
+  .note:has(.body:focus-visible) {
+    outline: none;
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--chk-c, var(--accent)) 50%, transparent),
+                0 8px 28px -4px color-mix(in srgb, var(--chk-c, var(--accent)) 40%, transparent),
+                var(--note-shadow-hover);
+  }
+  /* focus 时柔光常驻：不跟随鼠标，从顶部洒下的卡片色相淡光，和 hover 的鼠标光斑区分开 */
+  .note:has(.body:focus-visible)::after {
+    opacity: 1;
+    background: radial-gradient(130% 90% at 50% -5%,
+      color-mix(in srgb, var(--chk-c, var(--accent)) 16%, transparent),
+      transparent 62%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .note.pop-in, .note.drop-pop { animation: none; }
+    .shell, .note, .note .tint, .note::after, .note .body, .tbtn, .dot, .chk, .sw,
+    .sw-custom .face, .sw-pick, .dock, .dock::before, .dock button, .toast, .settings {
+      transition-duration: 0.01ms;
+    }
+  }
+
+  /* ---------- 深色覆盖：只换令牌值，不动上面的规则 ----------
+     取色依据：Material 3 深色 surface-container 层级（表面越浮起越亮，靠明度
+     而不是阴影表达高度）+ Radix Colors 暗色阶（step 1~4 作底、step 9 作纯色、
+     step 11~12 作文字）。共性原则：不用纯黑，暗底上的描边和高光都带色相。 */
+  [data-appearance="dark"] {
+    --ink: #dfe7f0;
+    --ink-strong: #e9f1f9;
+    --ink-muted: #b9c8da;
+    --ink-soft: #9fb1c6;
+    --ink-faint: #8395a8;
+    --link: #8cc8ff;          /* 暗底链接：toast 上 5.5、shell 上 10，小字也够 */
+    --pin-ink: #a8d4ff;
+    --seg-on-ink: #eaf3fd;
+    --ink-label: #a2b3c6;     /* 面板小标题：在抬亮后的面板底上仍有 5:1 */
+    --ink-done: #d0dbe8;      /* 已完成待办正文：深档最亮那张卡（单色底）上 4.96 */
+    --chk-line: rgba(186, 212, 238, 0.80);
+    --tint-mix: #212225;      /* 单色混深底的基色 = Radix slateDark3：slate 而非近黑 navy */
+    --mono-tint: color-mix(in srgb, var(--accent) 42%, var(--tint-mix)); /* 首帧兜底，真值见 monoTint() */
+    --tint-a: 0.88;          /* 0.82 时壁纸渗透 18%，冷灰 shell-shade 透上来把暖色卡冲灰；提到 0.88 渗透 12%，卡片色相更实，正文对比度仍 7+ */
+    --paper: linear-gradient(165deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02) 55%);
+    --hairline: rgba(150, 182, 216, 0.16);   /* 染色描边比纯白描边清澈，不发灰 */
+    --edge-light: rgba(255, 255, 255, 0.16); /* 暗色下卡片浮起感主要靠顶边内高光 */
+    --note-shadow: 0 8px 22px rgba(0, 0, 0, 0.34), 0 18px 40px -14px rgba(0, 0, 0, 0.26);
+    --note-shadow-hover: 0 10px 26px rgba(0, 0, 0, 0.42);
+    --drag-shadow: 0 20px 44px rgba(0, 0, 0, 0.50), 0 6px 16px rgba(0, 0, 0, 0.34);
+    /* Mica 深浅由 nativeTheme.themeSource 决定，应用切深色时系统给的就是深色 Mica
+       （WinUI luminosity 0.85，底接近 #202020）。上一版这里压的是近黑 navy（最低到 #090f17），
+       等于把窗口拉到比 Mica 还暗，整窗发闷不清新。改成 Radix slateDark5/4/3 三档：
+       比 #202020 略亮且带冷灰，是"抬"而不是"压"。alpha 仍守在 0.66~0.74，
+       锚点是 Win11 设置中心 OverlayPrimaryBackgroundGradientSolidDark = #202020 @ 70% */
+    --shell-shade: linear-gradient(168deg, rgba(46, 49, 53, 0.66) 0%,
+      rgba(39, 42, 45, 0.70) 48%, rgba(33, 34, 37, 0.74) 100%);
+    --shell-edge: inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 0 0 1px rgba(150, 182, 216, 0.10);
+    --btn-hover-bg: rgba(255, 255, 255, 0.12);
+    --btn-hover-ink: #d7e9ff;
+    --btn-hover-shadow: 0 3px 8px rgba(0, 0, 0, 0.40);
+    --pin-bg: rgba(255, 255, 255, 0.16);
+    --pin-inset: inset 0 1px 2px rgba(0, 0, 0, 0.40),
+      inset 0 0 0 1px rgba(186, 212, 238, 0.22);
+    --reveal: rgba(255, 255, 255, 0.10);
+    --scroll-thumb: rgba(160, 195, 230, 0.26);
+    --ph-bg: rgba(120, 165, 210, 0.08);
+    --ph-line: rgba(150, 190, 230, 0.30);
+    --hover-fill: rgba(255, 255, 255, 0.12);
+    --ring: #363a3f;                        /* = 面板底色：选中环的间隙要"透"出面板 */
+    --panel-bg: rgba(54, 58, 63, 0.98);     /* slateDark6：亮度必须高于便签卡片（Radix 越抬越亮） */
+    --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.50),
+      inset 0 0 0 1px rgba(150, 182, 216, 0.12);
+    --toast-bg: rgba(67, 72, 78, 0.98);     /* slateDark7：比面板更高一级 */
+    --toast-shadow: 0 8px 20px rgba(0, 0, 0, 0.44),
+      inset 0 0 0 1px rgba(150, 182, 216, 0.14);
+    /* 轨道用半透明黑：暗底上白色叠加只会越叠越亮，会把轨道抬得比选中态还亮 */
+    --seg-bg: rgba(0, 0, 0, 0.28);
+    --seg-on-bg: color-mix(in srgb, var(--accent) 36%, var(--tint-mix));
+    --seg-on-shadow: 0 1px 4px rgba(0, 0, 0, 0.40);
+    --title-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+    --logo-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
+    --dock-fill: radial-gradient(130% 62% at 50% -18%, rgba(255, 255, 255, 0.30), transparent 62%),
+      color-mix(in srgb, var(--accent) 20%, rgba(16, 20, 26, 0.42));
+    --dock-edge: inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.55),
+      inset 0 -1.5px 1px -0.5px rgba(0, 0, 0, 0.45),
+      inset 0 0 22px -6px rgba(255, 255, 255, 0.22),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    --dock-glow: 0 0 20px 1px color-mix(in srgb, var(--accent) 26%, transparent),
+      0 10px 24px rgba(0, 0, 0, 0.40);
+    --dock-glow-hover: 0 0 26px 2px color-mix(in srgb, var(--accent) 34%, transparent),
+      0 14px 30px rgba(0, 0, 0, 0.45);
+    --dock-ink: var(--ink-strong);
+    --dock-reveal: rgba(255, 255, 255, 0.22);
+    /* 深档反过来：底提亮一档、勾用深墨（闸门会自己判出来） */
+    --chk-fill: #8cb5ee;
+    --chk-ink: #141a20;
+    --close-bg: rgba(229, 72, 77, 0.95);     /* Radix tomato-9 */
+    --chip-inset: inset 0 1px 2px rgba(0, 0, 0, 0.50);
+    /* 深色底上 focus 发光要更实更宽：iris/plum/grass 三色亮度低，通用档 40% 透明度会糊进背景 */
+    .note:has(.body:focus-visible) {
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--chk-c, var(--accent)) 60%, transparent),
+                  0 8px 28px -4px color-mix(in srgb, var(--chk-c, var(--accent)) 55%, transparent),
+                  var(--note-shadow-hover);
+    }
+  }
+  /* 深浅色切换时整窗柔和过渡，避免硬跳 */
+  .note .tint, .shell, .toast, .settings { transition: background-color 0.2s ease, color 0.2s ease; }
+
+  /* ---------- 显示密度：三档只换尺寸令牌，不动任何规则 ----------
+     standard 就是 :root 的默认值，这里只写另外两档。选择器特异性和
+     [data-appearance="dark"] 相同（都是属性选择器），靠书写顺序覆盖 :root，
+     两组令牌项不重叠（一组换颜色、一组换尺寸），切换互不干扰。
+     底部留白三档都得容住固定尺寸的 dock（bottom 44 + 高 48 = 92），不能跟着缩。 */
+  [data-density="compact"] {
+    --fs-body: 13px;
+    --note-gap: 8px;
+    --pad-head: 8px 10px 0;
+    --pad-body: 5px 11px 10px;
+    --note-min-h: 54px;
+    --board-pad: 12px 14px 94px;
+  }
+  [data-density="roomy"] {
+    --fs-body: 16px;
+    --note-gap: 14px;
+    --pad-head: 13px 15px 0;
+    --pad-body: 10px 16px 18px;
+    --note-min-h: 104px;
+    --board-pad: 18px 22px 100px;
+  }
+
+  /* ---------- 独立小窗（index.html?card=id）----------
+     同一份页面只留一张卡：新建、设置、板级快捷键在 r/*.js 里不接线，这里负责不渲染。
+     data-win 由 r/store.js 在模块求值时落下，早于首帧，所以不会先闪出 dock 再收起。
+     写在文件末尾：特异性（一个属性 + 一个类/ID）和上面几组打平，靠后者胜出 */
+  [data-win="detach"] #dock, [data-win="detach"] #settings,
+  [data-win="detach"] #setBtn, [data-win="detach"] #minBtn,
+  [data-win="detach"] #searchWrap,
+  [data-win="detach"] .note .pop { display: none; }
+  [data-win="detach"] .titlebar { padding: 10px 10px 4px 12px; gap: 6px; }
+  [data-win="detach"] .title { font-size: 13px; letter-spacing: 1px; }
+  /* 板边距要收：--board-pad 底部那 96px 是给 dock 让位的，小窗里没有 dock */
+  [data-win="detach"] .board { padding: 10px 8px 22px; }
+  /* 正文吃掉剩余高度：小窗里卡片就是整块玻璃，底下空一截会露出"窗里贴了张小纸片" */
+  [data-win="detach"] .note .body { min-height: max(var(--note-min-h), calc(100vh - 138px)); }
+  /* 只有一张卡，悬停抬起那 2px 没有比较对象，看起来就是鼠标一碰就抖 */
+  [data-win="detach"] .note:hover { transform: none; }
+  [data-win="detach"] .note:has(.body:focus-visible) { transform: none; }
+
+  /* ---------- 数据管理：导入导出按钮 ---------- */
+  .data-actions { display: flex; gap: 10px; }
+  .data-btn {
+    flex: 1; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--hairline);
+    background: var(--seg-bg); color: var(--ink-soft); font-size: 13px; cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .data-btn:hover { background: var(--seg-hover); color: var(--ink); border-color: var(--accent); }
+  .data-btn:active { transform: scale(0.97); }
+
+  /* ---------- 全局错误兜底：JS 报错时不白屏，显示可操作的覆盖层 ---------- */
+  .error-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    animation: fadeIn 0.2s ease;
+  }
+  .error-overlay[hidden] { display: none; }
+  .error-card {
+    width: 320px; padding: 28px 24px 20px; border-radius: 16px;
+    background: #fcfdff; border: 1px solid var(--hairline);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    text-align: center;
+  }
+  .error-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.8; }
+  .error-title { font-size: 16px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+  .error-msg { font-size: 13px; color: var(--ink-muted); line-height: 1.5;
+    word-break: break-all; max-height: 80px; overflow-y: auto; margin-bottom: 18px; }
+  .error-actions { display: flex; gap: 10px; justify-content: center; }
+  .error-actions button {
+    padding: 8px 18px; border-radius: 10px; border: 1px solid var(--hairline);
+    background: var(--seg-bg); color: var(--ink-soft); font-size: 13px; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .error-actions button:hover { background: var(--seg-hover); color: var(--ink); }
+  .error-actions button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .error-actions button.primary:hover { opacity: 0.9; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ---------- 回收站面板 ---------- */
+  .trash-panel {
+    position: fixed; inset: 0; z-index: 150;
+    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    animation: fadeIn 0.2s ease;
+  }
+  .trash-panel[hidden] { display: none; }
+  .trash-box {
+    width: 380px; max-height: 70vh; display: flex; flex-direction: column;
+    background: #fcfdff; border-radius: 16px; border: 1px solid var(--hairline);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); overflow: hidden;
+  }
+  [data-appearance="dark"] .trash-box, [data-appearance="dark"] .error-card { background: #363a3f; }
+  .trash-head { display: flex; align-items: center; padding: 16px 18px 12px; gap: 10px; }
+  .trash-head .title { font-size: 15px; font-weight: 600; color: var(--ink); flex: 1; }
+  .trash-head .count { font-size: 12px; color: var(--ink-muted); }
+  .trash-head .close { background: none; border: none; color: var(--ink-soft); cursor: pointer;
+    padding: 4px; border-radius: 6px; font-size: 16px; line-height: 1; }
+  .trash-head .close:hover { background: var(--seg-hover); color: var(--ink); }
+  .trash-list { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+  .trash-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border-radius: 10px; margin-bottom: 6px;
+    background: var(--seg-bg); border: 1px solid transparent;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .trash-item:hover { background: var(--seg-hover); border-color: var(--hairline); }
+  .trash-item .preview { flex: 1; min-width: 0; }
+  .trash-item .text { font-size: 13px; color: var(--ink-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trash-item .meta { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
+  .trash-item .actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .trash-item .actions button {
+    padding: 5px 10px; border-radius: 7px; border: 1px solid var(--hairline);
+    background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .trash-item .actions button:hover { background: var(--seg-hover); color: var(--ink); }
+  .trash-item .actions .restore:hover { color: var(--accent); border-color: var(--accent); }
+  .trash-item .actions .purge:hover { color: #e05555; border-color: #e05555; }
+  .trash-empty { text-align: center; padding: 40px 20px; color: var(--ink-faint); font-size: 13px; }
+  .trash-foot { display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 18px; border-top: 1px solid var(--hairline); }
+  .trash-foot .clear-all {
+    background: none; border: none; color: #e05555; font-size: 12px; cursor: pointer;
+    padding: 6px 10px; border-radius: 7px;
+  }
+  .trash-foot .clear-all:hover { background: rgba(224, 85, 85, 0.1); }
+  .trash-foot .hint { font-size: 11px; color: var(--ink-faint); }
+
+  /* dock 里的回收站按钮 */
+  #dock .trash-btn { position: relative; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="titlebar">
+    <img class="logo" src="icon.ico" alt="">
+    <div class="title">清新便签</div>
+    <div class="spacer"></div>
+    <div class="search-wrap" id="searchWrap">
+      <input type="text" class="search-input" id="searchInput" placeholder="搜索便签…" aria-label="搜索便签">
+      <button class="tbtn" id="searchBtn" title="搜索" aria-label="搜索便签" aria-expanded="false" aria-controls="searchInput">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
+    </div>
+    <button class="tbtn" id="setBtn" title="设置" aria-label="设置" aria-expanded="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+    <button class="tbtn pin" id="pinBtn" title="窗口置顶" aria-label="窗口置顶" aria-pressed="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 17v5" /><path d="M9 3h6l1 7 3 3H5l3-3 1-7z" />
+      </svg>
+    </button>
+    <button class="tbtn" id="minBtn" title="最小化" aria-label="最小化">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <path d="M5 12h14" />
+      </svg>
+    </button>
+    <button class="tbtn close" id="closeBtn" title="关闭" aria-label="关闭">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  </div>
+  <div class="board" id="board"></div>
+</div>
+<div class="dock" id="dock">
+  <button id="addNote" title="新建便签 (Ctrl+N)" aria-label="新建便签">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="3.5" />
+      <path d="M8 9.5h8M8 13.5h5" />
+    </svg>
+  </button>
+  <span class="sep"></span>
+  <button id="addTodo" title="新建待办 (Ctrl+T)" aria-label="新建待办">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9.5 11.5l2.5 2.5 4.5-4.5" />
+      <path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" />
+    </svg>
+  </button>
+  <span class="sep"></span>
+  <button id="trashBtn" class="trash-btn" title="回收站" aria-label="回收站">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>
+    </svg>
+
+  </button>
+</div>
+<div class="resize-handle" id="resizeHandle"></div>
+<!-- role=status：删除撤销和"保存失败"这类提示必须被读屏器播报，否则关键反馈只存在于视觉上 -->
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="undoBtn" hidden>撤销</button>
+</div>
+<!-- 全局错误兜底：JS 异常时不白屏，显示可刷新/继续的覆盖层，并自动备份当前数据到 localStorage -->
+<div class="error-overlay" id="errorOverlay" hidden>
+  <div class="error-card">
+    <div class="error-icon">⚠️</div>
+    <div class="error-title">出了点问题</div>
+    <div class="error-msg" id="errorMsg"></div>
+    <div class="error-actions">
+      <button class="primary" id="errorRefresh">刷新重试</button>
+      <button id="errorClose">继续使用</button>
+    </div>
+  </div>
+</div>
+<!-- 回收站面板：软删除的便签暂存在这里，可恢复或永久删除 -->
+<div class="trash-panel" id="trashPanel" hidden>
+  <div class="trash-box">
+    <div class="trash-head">
+      <span class="title">回收站</span>
+      <span class="count" id="trashCount">0 张</span>
+      <button class="close" id="trashClose" aria-label="关闭回收站">×</button>
+    </div>
+    <div class="trash-list" id="trashList"></div>
+    <div class="trash-foot">
+      <button class="clear-all" id="trashClearAll">清空回收站</button>
+      <span class="hint">30 天后自动清除</span>
+    </div>
+  </div>
+</div>
+<div class="settings" id="settings" role="dialog" aria-label="设置">
+  <div class="label">外观</div>
+  <div class="seg seg-3" id="appearSeg">
+    <button data-a="auto">跟随系统</button>
+    <button data-a="light">浅色</button>
+    <button data-a="dark">深色</button>
+  </div>
+  <div class="label">显示密度</div>
+  <div class="seg seg-3" id="densitySeg">
+    <button data-d="compact">紧凑</button>
+    <button data-d="standard">标准</button>
+    <button data-d="roomy">舒适</button>
+  </div>
+  <div class="label">便签配色</div>
+  <div class="seg">
+    <button id="modeMulti">多彩</button>
+    <button id="modeMono">单色</button>
+  </div>
+  <div class="label-row">
+    <div class="label">主题色</div>
+    <div class="row-links">
+      <button class="mini-link gated" id="resetCustom" title="恢复为预设主题色">用预设</button>
+    </div>
+  </div>
+  <div class="swatches" id="swatches">
+    <div class="contents" id="presetHost"></div>
+    <!-- 自选颜色：彩虹环点开面板自制的 RGB 调色条。不走系统取色对话框——
+         那对话框自带一根出不了窗口的吸管，是 OS 控件，删不掉也接不上我们的取色代码 -->
+    <button class="sw-custom" id="customCell" title="自定义主题色（手动调色）" aria-expanded="false" aria-controls="mixer">
+      <span class="face" id="customFace"></span>
+    </button>
+    <!-- 屏幕取色：主进程抓屏 → 全屏取色层。挨着彩虹环放，两个"非预设"入口成对 -->
+    <button class="sw-pick" id="pickColor" title="从屏幕任意位置取色（含窗口外）" aria-label="从屏幕取色">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m2 22 1-1h3l9-9" /><path d="M3 21v-3l9-9" />
+        <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
+      </svg>
+    </button>
+  </div>
+  <div class="mixer" id="mixer" hidden>
+    <div class="mix-row"><span class="mix-name">R</span><input type="range" min="0" max="255" aria-label="红色分量"><em></em></div>
+    <div class="mix-row"><span class="mix-name">G</span><input type="range" min="0" max="255" aria-label="绿色分量"><em></em></div>
+    <div class="mix-row"><span class="mix-name">B</span><input type="range" min="0" max="255" aria-label="蓝色分量"><em></em></div>
+  </div>
+  <div class="label">数据管理</div>
+  <div class="data-actions">
+    <button class="data-btn" id="exportBtn" title="将全部便签导出为 JSON 备份文件">导出备份</button>
+    <button class="data-btn" id="importBtn" title="从 JSON 文件导入便签（按 id 去重，不覆盖现有）">导入便签</button>
+  </div>
+</div>
+
+<!-- 渲染端拆成 r/ 下的模块：palette（纯色彩）→ store（数据与主题）→ ui/board/settings/chrome → main（接线）。
+     模块脚本默认 defer；file:// 下的 import 由主进程 allow-file-access-from-files 放行 -->
+<script type="module" src="r/main.js"></script>
+</body>
+</html>
