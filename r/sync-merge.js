@@ -15,9 +15,29 @@ function entryMap(snapshot) {
   return out;
 }
 
+function deepEqual(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const keysA = Object.keys(a).filter((key) => a[key] !== undefined);
+  const keysB = Object.keys(b).filter((key) => b[key] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, key) || !deepEqual(a[key], b[key])) return false;
+  }
+  return true;
+}
+
 function sameEntry(a, b) {
   if (!a || !b) return a === b;
-  return a.bucket === b.bucket && JSON.stringify(a.note) === JSON.stringify(b.note);
+  return a.bucket === b.bucket && deepEqual(a.note, b.note);
 }
 
 function orderBucket(bucket, chosen, current, incoming) {
@@ -59,9 +79,10 @@ export function mergeSnapshots(base, current, incoming) {
     const before = baseMap.get(id);
     const canonical = currentMap.get(id);
     const submitted = incomingMap.get(id);
-    const currentChanged = !sameEntry(canonical, before);
     const incomingChanged = !sameEntry(submitted, before);
-    const winner = incomingChanged && (!currentChanged || incomingChanged) ? submitted : canonical;
+    // Keep the incoming write when it changed (including simultaneous conflicts,
+    // where the later arriving write wins).
+    const winner = incomingChanged ? submitted : canonical;
     if (winner) chosen.set(id, winner);
   }
 

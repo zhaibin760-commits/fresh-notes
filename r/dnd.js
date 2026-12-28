@@ -198,7 +198,7 @@ export function registerDraggable(head, el, note, isDetach) {
   // 拖拽把手：只有标题栏，不影响勾选、正文编辑和颜色/删除按钮
   head.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.isPrimary === false) return;
-    if (e.target.closest('.dot, .del, .chk, .pop')) return;
+    if (e.target.closest('.dot, .del, .chk, .pop, .fold')) return;
     e.preventDefault();
     try { head.setPointerCapture(e.pointerId); } catch { /* 部分指针类型不支持 */ }
     drag = { el, id: note.id, startX: e.clientX, startY: e.clientY,

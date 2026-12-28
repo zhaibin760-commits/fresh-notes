@@ -30,3 +30,11 @@ test('mergeSnapshots uses the incoming edit when both windows changed the same n
 
   assert.equal(mergeSnapshots(base, current, incoming).notes[0].text, 'later edit');
 });
+
+test('mergeSnapshots treats identical notes with different key order as unchanged', () => {
+  const base = { notes: [{ id: 'a', text: 'same', color: 0, kind: 'note', done: false }], trash: [] };
+  const current = { notes: [{ id: 'a', text: 'updated', color: 0, kind: 'note', done: false }], trash: [] };
+  const incoming = { notes: [{ done: false, kind: 'note', color: 0, text: 'same', id: 'a' }], trash: [] };
+
+  assert.equal(mergeSnapshots(base, current, incoming).notes[0].text, 'updated');
+});

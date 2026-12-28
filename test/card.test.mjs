@@ -1,7 +1,7 @@
 import './helpers/browser-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { syncChk, paintNoteColors, restyleNotes } from '../r/card.js';
+import { syncChk, syncFold, isLongText, autoCollapseLongNotes, paintNoteColors, restyleNotes } from '../r/card.js';
 import { state } from '../r/store.js';
 import { COLORS, DARK_TINTS, DARK_DOTS, CHECK_STRONG, hexToRgb, rgbHex } from '../r/palette.js';
 import { makeEl, boardEl } from './helpers/browser-env.mjs';
@@ -105,4 +105,63 @@ test('restyleNotes 按 board 里每张卡的 data-id 就地重新上色', () => 
   assert.equal(cardA.tint.style._props['--tint-c'], COLORS[0]);
   assert.equal(cardB.tint.style._props['--tint-c'], COLORS[3]);
   boardEl.querySelectorAll = () => [];
+});
+
+// ---------- syncFold / isLongText ----------
+test('syncFold 展开与折叠状态切换 aria-expanded / on 类 / 文案', () => {
+  const btn = makeEl('button');
+  syncFold(btn, { collapsed: false });
+  assert.equal(btn.getAttribute('aria-expanded'), 'true');
+  assert.equal(btn.classList.contains('on'), false);
+  assert.match(btn.title, /收起/);
+
+  syncFold(btn, { collapsed: true });
+  assert.equal(btn.getAttribute('aria-expanded'), 'false');
+  assert.equal(btn.classList.contains('on'), true);
+  assert.match(btn.title, /展开/);
+});
+
+test('isLongText 按行数或字数正确判断长便签', () => {
+  assert.equal(isLongText(''), false);
+  assert.equal(isLongText('短便签'), false);
+  assert.equal(isLongText('1\n2\n3'), false);
+  assert.equal(isLongText('1\n2\n3\n4'), true);
+  assert.equal(isLongText('a'.repeat(60)), false);
+  assert.equal(isLongText('a'.repeat(61)), true);
+});
+
+test('autoCollapseLongNotes 只收起超长或超高的未折叠卡片', () => {
+  const shortNote = { id: 's1', text: '短内容', color: 0, kind: 'note', done: false };
+  const longNote = { id: 'l1', text: '1\n2\n3\n4', color: 1, kind: 'note', done: false };
+  const tallNote = { id: 't1', text: '不换行的偏长窄卡', color: 2, kind: 'note', done: false };
+  state.notes = [shortNote, longNote, tallNote];
+
+  const makeMockNoteEl = (note, scrollHeight) => {
+    const el = makeEl();
+    el.dataset.id = note.id;
+    const body = makeEl();
+    body.textContent = note.text;
+    body.scrollHeight = scrollHeight;
+    const fold = makeEl('button');
+    el.querySelector = (sel) => (sel === '.body' ? body : sel === '.fold' ? fold : null);
+    return { el, body, fold };
+  };
+
+  const s = makeMockNoteEl(shortNote, 60);
+  const l = makeMockNoteEl(longNote, 90);
+  const t = makeMockNoteEl(tallNote, 140);
+  const container = { querySelectorAll: (sel) => (sel === '.note' ? [s.el, l.el, t.el] : []) };
+
+  const changed = autoCollapseLongNotes(container);
+  assert.equal(changed, true);
+  assert.equal(!!shortNote.collapsed, false);
+  assert.equal(s.el.classList.contains('collapsed'), false);
+  assert.equal(longNote.collapsed, true);
+  assert.equal(l.el.classList.contains('collapsed'), true);
+  assert.equal(l.body.contentEditable, 'false');
+  assert.equal(l.fold.classList.contains('on'), true);
+  assert.equal(tallNote.collapsed, true);
+  assert.equal(t.el.classList.contains('collapsed'), true);
+  // 再次执行应无变化
+  assert.equal(autoCollapseLongNotes(container), false);
 });

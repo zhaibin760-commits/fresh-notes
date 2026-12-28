@@ -52,6 +52,7 @@ export function normalizeNotes(raw) {
       done: !!x.done,
     };
     if (x.detached) n.detached = true;
+    if (x.collapsed) n.collapsed = true;
     // deletedAt 只在回收站项目上有：正常便签不带这个字段，normalize 时不主动加
     if (Number.isFinite(x.deletedAt)) n.deletedAt = x.deletedAt;
     const b = x.bounds;
@@ -71,6 +72,7 @@ export function mergeInto(keep, n, keepText) {
   keep.kind = n.kind;
   keep.done = n.done;
   if (n.detached) keep.detached = true; else delete keep.detached;
+  if (n.collapsed) keep.collapsed = true; else delete keep.collapsed;
   if (n.bounds) keep.bounds = n.bounds; else delete keep.bounds;
   return keep;
 }

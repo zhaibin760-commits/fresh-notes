@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, nativeTheme, desktopCapturer, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, nativeTheme, desktopCapturer, dialog, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -39,6 +39,29 @@ app.on('web-contents-created', (_event, contents) => {
   contents.setWindowOpenHandler(({ url }) => {
     logCrash('已拒绝新开窗口: ' + String(url).replace(/\s+/g, ' ').slice(0, 200));
     return { action: 'deny' };
+  });
+  contents.on('context-menu', (_event, params) => {
+    const hasSelection = !!params.selectionText;
+    if (!params.isEditable && !hasSelection) return;
+    const template = [];
+    if (params.isEditable) {
+      template.push({ role: 'undo', label: '撤销', enabled: params.editFlags.canUndo });
+      template.push({ role: 'redo', label: '重做', enabled: params.editFlags.canRedo });
+      template.push({ type: 'separator' });
+      template.push({ role: 'cut', label: '剪切', enabled: params.editFlags.canCut });
+    }
+    if (hasSelection || params.isEditable) {
+      template.push({ role: 'copy', label: '复制', enabled: params.editFlags.canCopy });
+    }
+    if (params.isEditable) {
+      template.push({ role: 'paste', label: '粘贴', enabled: params.editFlags.canPaste });
+      template.push({ type: 'separator' });
+      template.push({ role: 'selectAll', label: '全选', enabled: params.editFlags.canSelectAll });
+    }
+    const win = BrowserWindow.fromWebContents(contents);
+    if (template.length && win && !win.isDestroyed()) {
+      Menu.buildFromTemplate(template).popup({ window: win });
+    }
   });
 });
 

@@ -33,9 +33,9 @@
     --paper: linear-gradient(165deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 60%);
     --hairline: rgba(255, 255, 255, 0.30);
     --edge-light: rgba(255, 255, 255, 0.75);
-    --note-shadow: 0 8px 24px rgba(80, 120, 165, 0.16), 0 24px 48px -12px rgba(80, 120, 165, 0.14);
-    --note-shadow-hover: 0 8px 20px rgba(110, 155, 200, 0.28);
-    --drag-shadow: 0 18px 40px rgba(80, 120, 165, 0.35), 0 6px 16px rgba(80, 120, 165, 0.25);
+    --note-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 22px -4px rgba(15, 23, 42, 0.10);
+    --note-shadow-hover: 0 2px 6px rgba(15, 23, 42, 0.08), 0 12px 28px -4px rgba(15, 23, 42, 0.16);
+    --drag-shadow: 0 18px 40px rgba(15, 23, 42, 0.22), 0 6px 16px rgba(15, 23, 42, 0.14);
     --shell-shade: linear-gradient(165deg, rgba(255, 255, 255, 0.16) 0%,
       rgba(255, 255, 255, 0.07) 45%, rgba(255, 255, 255, 0.11) 100%);
     --shell-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.40);
@@ -52,32 +52,68 @@
     --ph-line: rgba(110, 150, 190, 0.35);
     --hover-fill: rgba(255, 255, 255, 0.7);
     --ring: #ffffff;                        /* 选中环与卡片之间的那道空隙 */
-    /* 浮层必须比卡片实：Mica 只取色不模糊，0.88 会把底下便签的色点透成鬼影圈 */
-    --panel-bg: rgba(252, 253, 255, 0.95);
-    --panel-shadow: 0 10px 30px rgba(80, 120, 165, 0.30), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
-    --toast-bg: rgba(255, 255, 255, 0.95);
-    --toast-shadow: 0 6px 18px rgba(90, 130, 170, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
-    --seg-bg: rgba(120, 155, 190, 0.12);
+    /* 染色强度开关：当前为 0%（清透液态玻璃）。后续想恢复主题色染色，直接调大百分比（如 10%~16%） */
+    --glass-tint-alpha: 0%;
+    --dock-tint-alpha: var(--glass-tint-alpha);
+    /* 统一液态玻璃材质令牌：低模糊 + 高饱和 + 高透中心 + 上下双高光边，呈现清透玻璃质感
+       （不再用 20px+ 强模糊和 50%+ 白纱，否则会变成发闷的毛玻璃） */
+    --glass-blur: blur(5px) saturate(2.2) contrast(1.06) brightness(1.08);
+    --glass-blur-panel: blur(10px) saturate(2.0) contrast(1.04) brightness(1.06);
+    --glass-surface:
+      linear-gradient(155deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0.02) 62%, rgba(255, 255, 255, 0.24) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.10));
+    --glass-surface-panel:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.10) 40%, rgba(255, 255, 255, 0.06) 70%, rgba(255, 255, 255, 0.28) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.44));
+    --glass-rim:
+      inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.96),
+      inset 0 -1.5px 1px -0.5px rgba(255, 255, 255, 0.72),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.62),
+      inset -1px 0 0 0 rgba(255, 255, 255, 0.42),
+      0 0 0 0.75px rgba(15, 23, 42, 0.14);
+    --glass-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.08),
+      0 10px 28px -6px rgba(15, 23, 42, 0.18);
+    --glass-shadow-hover:
+      0 2px 6px rgba(15, 23, 42, 0.12),
+      0 14px 34px -6px rgba(15, 23, 42, 0.24);
+    --scrim-bg: rgba(255, 255, 255, 0.14);
+    /* 极淡 SVG 噪点打破渐变色带 + 1px 左上暖白→右下冷蓝对角高光边（伪色散） */
+    --glass-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    --glass-rim-grad: linear-gradient(145deg,
+      rgba(255, 250, 242, 0.94) 0%,
+      rgba(255, 255, 255, 0.24) 44%,
+      rgba(168, 212, 255, 0.46) 100%);
+    /* 浮层（设置 / Toast / 回收站 / 错误弹窗）统一走液态玻璃，底色可叠加主题色染色层与微噪点 */
+    --panel-bg:
+      linear-gradient(color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent),
+                      color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent)),
+      var(--glass-noise),
+      var(--glass-surface-panel);
+    --panel-shadow: var(--glass-shadow), var(--glass-rim);
+    --toast-bg:
+      linear-gradient(color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent),
+                      color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent)),
+      var(--glass-noise),
+      var(--glass-surface);
+    --toast-shadow: var(--glass-shadow), var(--glass-rim);
+    --seg-bg: rgba(15, 23, 42, 0.06);
     --seg-on-bg: #ffffff;
-    --seg-on-shadow: 0 1px 4px rgba(80, 120, 165, 0.25);
+    --seg-on-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     --title-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
-    --logo-shadow: 0 3px 6px rgba(110, 168, 240, 0.45);
-    /* dock：ColorOS 16 那套配方 —— 不做折射，靠"薄纱 + 厚模糊 + 双色 rim + 内外光晕"叠出来。
-       调研结论：这代 ColorOS 没有 lensing，真折射是 iOS 26 那一味，所以这里不碰 SVG 位移 */
-    --dock-fill: radial-gradient(130% 62% at 50% -18%, rgba(255, 255, 255, 0.85), transparent 62%),
-      color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.40));
-    --dock-blur: blur(14px) saturate(1.7) brightness(1.03);
-    /* 1.5px 上缘白高光 + 下缘暗边（双色 rim）+ 向内白晕 + 1px 玻璃壁 */
-    --dock-edge: inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.95),
-      inset 0 -1.5px 1px -0.5px rgba(24, 32, 46, 0.22),
-      inset 0 0 22px -6px rgba(255, 255, 255, 0.75),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.30);
-    --dock-glow: 0 0 20px 1px color-mix(in srgb, var(--accent) 32%, transparent),
-      0 10px 24px rgba(50, 78, 108, 0.22);
-    --dock-glow-hover: 0 0 26px 2px color-mix(in srgb, var(--accent) 42%, transparent),
-      0 14px 30px rgba(50, 78, 108, 0.26);
-    --dock-ink: var(--link);
-    --dock-reveal: rgba(255, 255, 255, 0.55);
+    --logo-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+    /* dock：清透液态玻璃配方，保留 --dock-tint-alpha 染色层开关方便后续启用 */
+    --dock-fill:
+      linear-gradient(color-mix(in srgb, var(--accent) var(--dock-tint-alpha), transparent),
+                      color-mix(in srgb, var(--accent) var(--dock-tint-alpha), transparent)),
+      var(--glass-noise),
+      var(--glass-surface);
+    --dock-blur: var(--glass-blur);
+    --dock-edge: var(--glass-rim);
+    --dock-glow: var(--glass-shadow);
+    --dock-glow-hover: var(--glass-shadow-hover);
+    --dock-ink: var(--ink-strong);
+    --dock-reveal: rgba(255, 255, 255, 0.42);
     /* 勾选框底色（只在单色档生效，多彩档由 r/board.js 按卡片色点写 --chk-c）：
        直接用 --accent 是中蓝，白勾只有 3.07、深墨又和底糊成一片。浅档压深一档配白勾、
        深档提亮一档配深墨（Material 3 的 tone 配对）。下面两个是首帧兜底，
@@ -106,7 +142,7 @@
 
   html, body { height: 100%; background: transparent; overflow: hidden;
     border-radius: 8px; /* 与 DWM 系统圆角一致，避免露材缝 */
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     -webkit-font-smoothing: antialiased; color: var(--ink); }
 
   /* ---------- 玻璃外壳：Mica 提供真毛玻璃，DOM 层只加一层薄薄的提亮/压暗 ---------- */
@@ -136,20 +172,20 @@
   /* ---------- 标题栏 ---------- */
   .titlebar {
     -webkit-app-region: drag;
-    display: flex; align-items: center; gap: 9px;
-    padding: 14px 12px 6px 18px; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 12px 6px 16px; flex: 0 0 auto;
   }
   .logo {
-    width: 22px; height: 22px; border-radius: 7px;
+    width: 22px; height: 22px; border-radius: 6px;
     object-fit: contain;
     filter: drop-shadow(var(--logo-shadow));
   }
-  .title { font-size: 14px; font-weight: 600; letter-spacing: 2px; color: var(--ink-muted);
+  .title { font-size: 13.5px; font-weight: 600; letter-spacing: 0.8px; color: var(--ink-muted);
     text-shadow: var(--title-shadow); flex-shrink: 0; white-space: nowrap; } /* 搜索框展开时不挤标题 */
   .titlebar .spacer { flex: 1; }
   .tbtn {
     -webkit-app-region: no-drag; position: relative;
-    width: 32px; height: 32px; border: none; border-radius: 10px;
+    width: 32px; height: 32px; border: none; border-radius: 8px;
     background: transparent; cursor: pointer;
     display: grid; place-items: center;
     color: var(--ink-soft); transition: all 0.15s ease;
@@ -167,9 +203,10 @@
   /* 搜索：放大镜常显，点击展开输入框；宽度过渡而非 display 切换，动画顺 */
   .search-wrap { display: flex; align-items: center; -webkit-app-region: no-drag; }
   .search-input {
-    width: 0; opacity: 0; padding: 0; border: none; border-radius: 9px;
+    width: 0; opacity: 0; padding: 0; border: none; border-radius: 8px;
     background: var(--btn-hover-bg); color: var(--ink-soft);
     font-size: 13px; font-family: inherit; outline: none; pointer-events: none;
+    user-select: text; -webkit-user-select: text;
     transition: width 0.2s ease, opacity 0.15s ease, padding 0.2s ease;
   }
   .search-wrap.open .search-input { width: clamp(110px, 20vw, 180px); opacity: 1; padding: 6px 10px; margin-right: 3px; pointer-events: auto; }
@@ -183,12 +220,18 @@
   /* ---------- 右下角功能键：新建便签 / 新建待办（一颗 FAB 壳里放两个动作） ---------- */
   .dock {
     position: fixed; right: 18px; bottom: 44px; z-index: 40;
-    display: flex; align-items: center; height: 48px; padding: 0 3px;
-    border-radius: 16px; cursor: default; -webkit-app-region: no-drag;
+    display: flex; align-items: center; height: 48px; padding: 0 4px;
+    border-radius: 24px; cursor: default; -webkit-app-region: no-drag;
     background: var(--dock-fill);
     backdrop-filter: var(--dock-blur);
+    -webkit-backdrop-filter: var(--dock-blur);
     box-shadow: var(--dock-glow), var(--dock-edge);
-    transition: box-shadow 0.15s ease;
+    transition: box-shadow 0.18s ease, background 0.2s ease;
+  }
+  /* 仅在 #dock 上按需启用 SVG 边缘折射，失败或关闭时自动退回上面的纯 CSS 玻璃 */
+  .dock.liquid-refract {
+    backdrop-filter: url(#dock-refraction) var(--dock-blur);
+    -webkit-backdrop-filter: url(#dock-refraction) var(--dock-blur);
   }
   .dock:hover { box-shadow: var(--dock-glow-hover), var(--dock-edge); }
   /* 跟手柔光：和便签 .note::after 同一套 Fluent Reveal，压在玻璃上、图标下 */
@@ -199,17 +242,19 @@
     opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
   }
   .dock:hover::before { opacity: 1; }
-  /* 边缘亮线：mask 把中间挖空只留 1.2px 环带，亮线跟着鼠标位置走 */
+  /* 边缘亮线：mask 把中间挖空只留 1px 环带，静态对角渐变描边 + 跟手亮线叠加 */
   .dock::after {
     content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit;
-    padding: 1.2px; pointer-events: none;
-    background: radial-gradient(110px circle at var(--mx, 78%) var(--my, 40%), #fff, transparent 52%);
+    padding: 1px; pointer-events: none;
+    background:
+      radial-gradient(96px circle at var(--mx, 78%) var(--my, 40%), rgba(255, 255, 255, 0.78), transparent 56%),
+      var(--glass-rim-grad);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor; mask-composite: exclude;
   }
   .dock button {
     position: relative; z-index: 1;
-    width: 42px; height: 42px; border: none; border-radius: 13px;
+    width: 40px; height: 40px; border: none; border-radius: 20px;
     background: transparent; color: var(--dock-ink); cursor: pointer;
     display: grid; place-items: center;
     transition: background 0.15s ease, transform 0.12s ease;
@@ -243,7 +288,7 @@
 
   .note {
     position: absolute; /* left/top/width 由 r/layout.js 写 */
-    border-radius: 15px; overflow: hidden;
+    border-radius: 16px; overflow: hidden;
     /* 双层阴影：近影落地 + 远影悬浮（玻璃拟态规范） */
     box-shadow: var(--note-shadow), inset 0 1px 0 var(--edge-light);
     /* 玻璃切口内描边 */
@@ -277,7 +322,7 @@
   @keyframes pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 
   /* 拖拽排序：占位虚框 + 卡片悬浮跟手 + 松手弹性落位 */
-  .note-placeholder { position: absolute; border-radius: 15px;
+  .note-placeholder { position: absolute; border-radius: 16px;
     background: var(--ph-bg);
     border: 1.5px dashed var(--ph-line); }
   .note.dragging-fixed { position: fixed; z-index: 50; margin: 0; pointer-events: none;
@@ -287,13 +332,16 @@
   @keyframes dropPop { from { transform: scale(1.08) rotate(1.5deg); }
     to { transform: scale(1) rotate(0deg); } }
 
-  .note .head { display: flex; align-items: center; gap: 6px; padding: var(--pad-head); }
-  .note .dots { display: flex; align-items: center; gap: 6px; }
+  .note .head { display: flex; align-items: center; gap: 6px; padding: var(--pad-head); min-height: 28px; }
+  .note .dots { display: flex; align-items: center; gap: 5px;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease; }
+  .note:hover .dots, .note:focus-within .dots, .note.dragging-fixed .dots,
+  [data-win="detach"] .note .dots { opacity: 1; pointer-events: auto; }
   /* 单色档：色板在设置面板里，卡片上这一行隐藏但不销毁（销毁会打断拖拽排序）。
      选择器必须比上面那条多一级，否则会被 display: flex 压过 */
   [data-mode="mono"] .note .dots { display: none; }
   .dot {
-    width: 14px; height: 14px; border-radius: 50%; cursor: pointer;
+    width: 13px; height: 13px; border-radius: 50%; cursor: pointer;
     /* 色点是真正的 button（要能用 Tab 走到），先把 UA 那套按钮皮抹掉 */
     appearance: none; padding: 0; font: inherit;
     border: none; box-shadow: var(--chip-inset);
@@ -322,18 +370,41 @@
     box-shadow: 0 1px 3px color-mix(in srgb, var(--chk-c, var(--accent)) 40%, transparent); }
   /* 标题栏右侧操作区：拆出小窗 + 删除。贴右由这个 wrapper 负责，
      小窗里 .pop 隐藏后删除键仍然贴右，不用为它再补一条 margin-left:auto */
-  .note .tools { margin-left: auto; display: flex; align-items: center; }
-  .note .del, .note .pop {
+  .note .tools { margin-left: auto; display: flex; align-items: center; gap: 2px;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease; }
+  .note:hover .tools, .note:focus-within .tools, .note.dragging-fixed .tools,
+  [data-win="detach"] .note .tools { opacity: 1; pointer-events: auto; }
+  .note .del, .note .pop, .note .fold {
     border: none; background: transparent; cursor: pointer;
     /* button 不继承 color，不显式给就会沿用 UA 黑色，深色卡片上看不见 */
     color: var(--ink-strong);
     font-size: 12px; opacity: 0.35; border-radius: 7px; padding: 3px 6px;
     transition: all 0.12s ease;
   }
-  .note .del:hover, .note .pop:hover { opacity: 1; background: var(--hover-fill); }
+  .note .del:hover, .note .pop:hover, .note .fold:hover { opacity: 1; background: var(--hover-fill); }
+  .note .fold svg { transition: transform 0.18s ease; }
+  .note .fold.on svg { transform: rotate(180deg); }
+  /* 折叠状态：保留 tools 可见以便一眼识别已折叠并点击展开，其余操作按钮仍保持低调 */
+  .note.collapsed .tools { opacity: 1; pointer-events: auto; }
+  .note.collapsed:not(:hover):not(:focus-within) .pop,
+  .note.collapsed:not(:hover):not(:focus-within) .del { opacity: 0; pointer-events: none; }
+  .note.collapsed .fold { opacity: 0.65; }
+  .note.collapsed .body {
+    height: var(--note-min-h);
+    min-height: var(--note-min-h);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    cursor: pointer;
+    color: var(--ink-muted);
+    -webkit-mask-image: linear-gradient(180deg, #000 68%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 68%, transparent 100%);
+  }
   .note .body {
     min-height: var(--note-min-h); padding: var(--pad-body);
-    font-size: var(--fs-body); font-weight: 450; line-height: 1.6;
+    font-size: var(--fs-body); font-weight: 400; line-height: 1.62;
+    letter-spacing: 0.1px;
     outline: none; user-select: text; white-space: pre-wrap;
     /* 原来是 break-all，会把英文单词和 URL 从字母中间劈开。anywhere 只在真放不下时断，
        并且参与 min-content 计算，不会被长串撑破列宽 */
@@ -342,6 +413,7 @@
     transition: color 0.2s ease;
   }
   /* 搜索高亮：便签自适应色下划线，inset shadow 从底部画线，padding-bottom 让线下移不挡字 */
+  .note .body, .note .body * { user-select: text; -webkit-user-select: text; }
   .note .body mark {
     background: transparent;
     color: inherit;
@@ -382,8 +454,10 @@
     position: fixed; left: 50%; bottom: 24px;
     transform: translateX(-50%) translateY(6px);
     display: flex; align-items: center; gap: 12px;
-    padding: 9px 16px; border-radius: 12px;
+    padding: 9px 18px; border-radius: 999px;
     background: var(--toast-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: var(--toast-shadow);
     color: var(--ink); font-size: 12.5px;
     opacity: 0; pointer-events: none; transition: all 0.2s ease;
@@ -398,19 +472,22 @@
   /* ---------- 设置面板（右上角下拉卡片） ---------- */
   .settings {
     position: fixed; top: 48px; right: 12px; z-index: 60;
-    min-width: 208px; padding: 14px;
-    border-radius: 14px;
+    min-width: 236px; padding: 16px;
+    border-radius: 20px;
     background: var(--panel-bg);
+    backdrop-filter: var(--glass-blur-panel);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
     box-shadow: var(--panel-shadow);
     opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none;
     transform-origin: top right;
     transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .settings.show { opacity: 1; transform: none; pointer-events: auto; }
-  .label { font-size: 12px; color: var(--ink-label); margin-bottom: 8px; letter-spacing: 1px; }
-  .settings .label:not(:first-child) { margin-top: 14px; }
-  .label-row { display: flex; align-items: center; justify-content: space-between; }
-  .label-row .label { margin-top: 14px; margin-bottom: 0; }
+  .label { font-size: 11.5px; font-weight: 600; color: var(--ink-label); margin-bottom: 8px; letter-spacing: 0.6px; }
+  .settings .label:not(:first-child) { margin-top: 13px; padding-top: 13px; border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+  .label-row { display: flex; align-items: center; justify-content: space-between;
+    margin-top: 13px; padding-top: 13px; border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+  .label-row .label { margin-top: 0; margin-bottom: 0; padding-top: 0; border-top: none; }
   /* 标签行的右侧位现在只有"用预设"一个链接，吸管图标已挪进色板末尾 */
   .row-links { display: flex; align-items: center; gap: 9px; }
   .mini-link { border: none; background: transparent; cursor: pointer; font-family: inherit;
@@ -419,14 +496,14 @@
   /* "用预设"只在确实用了自定义色时才有意义，没用时整条淡出 */
   .mini-link.gated { opacity: 0; pointer-events: none; }
   .mini-link.gated.on { opacity: 1; pointer-events: auto; }
-  .seg { display: flex; background: var(--seg-bg); border-radius: 9px; padding: 3px; }
+  .seg { display: flex; background: var(--seg-bg); border-radius: 10px; padding: 3px; }
   .seg button { flex: 1; border: none; border-radius: 7px; padding: 5px 0; font-size: 12.5px;
     font-family: inherit; background: transparent; color: var(--ink-muted); cursor: pointer;
     transition: all 0.15s ease; }
   .seg.seg-3 button { font-size: 11.5px; letter-spacing: 0; }
   .seg button.on { background: var(--seg-on-bg); color: var(--seg-on-ink); font-weight: 600;
     box-shadow: var(--seg-on-shadow); }
-  .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 9px; margin-top: 10px; }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 8px; margin-top: 10px; }
   /* JS 注入的预设色块借 display:contents 直接成为 .swatches 的网格项 */
   .contents { display: contents; }
   .sw { width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer;
@@ -507,7 +584,7 @@
     --chk-line: rgba(186, 212, 238, 0.80);
     --tint-mix: #212225;      /* 单色混深底的基色 = Radix slateDark3：slate 而非近黑 navy */
     --mono-tint: color-mix(in srgb, var(--accent) 42%, var(--tint-mix)); /* 首帧兜底，真值见 monoTint() */
-    --tint-a: 0.88;          /* 0.82 时壁纸渗透 18%，冷灰 shell-shade 透上来把暖色卡冲灰；提到 0.88 渗透 12%，卡片色相更实，正文对比度仍 7+ */
+    --tint-a: 0.78;          /* 极简炭灰卡底适度通透，融入系统深色 Mica 且文字对比度充足 */
     --paper: linear-gradient(165deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02) 55%);
     --hairline: rgba(150, 182, 216, 0.16);   /* 染色描边比纯白描边清澈，不发灰 */
     --edge-light: rgba(255, 255, 255, 0.16); /* 暗色下卡片浮起感主要靠顶边内高光 */
@@ -519,8 +596,9 @@
        等于把窗口拉到比 Mica 还暗，整窗发闷不清新。改成 Radix slateDark5/4/3 三档：
        比 #202020 略亮且带冷灰，是"抬"而不是"压"。alpha 仍守在 0.66~0.74，
        锚点是 Win11 设置中心 OverlayPrimaryBackgroundGradientSolidDark = #202020 @ 70% */
-    --shell-shade: linear-gradient(168deg, rgba(46, 49, 53, 0.66) 0%,
-      rgba(39, 42, 45, 0.70) 48%, rgba(33, 34, 37, 0.74) 100%);
+    /* 放轻深色外壳遮罩（0.36~0.44），让系统深色 Mica 的壁纸色调透上来，不再死黑 */
+    --shell-shade: linear-gradient(168deg, rgba(44, 48, 56, 0.36) 0%,
+      rgba(34, 38, 44, 0.40) 48%, rgba(28, 31, 36, 0.44) 100%);
     --shell-edge: inset 0 1px 0 rgba(255, 255, 255, 0.16),
       inset 0 0 0 1px rgba(150, 182, 216, 0.10);
     --btn-hover-bg: rgba(255, 255, 255, 0.12);
@@ -534,31 +612,61 @@
     --ph-bg: rgba(120, 165, 210, 0.08);
     --ph-line: rgba(150, 190, 230, 0.30);
     --hover-fill: rgba(255, 255, 255, 0.12);
-    --ring: #363a3f;                        /* = 面板底色：选中环的间隙要"透"出面板 */
-    --panel-bg: rgba(54, 58, 63, 0.98);     /* slateDark6：亮度必须高于便签卡片（Radix 越抬越亮） */
-    --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.50),
-      inset 0 0 0 1px rgba(150, 182, 216, 0.12);
-    --toast-bg: rgba(67, 72, 78, 0.98);     /* slateDark7：比面板更高一级 */
-    --toast-shadow: 0 8px 20px rgba(0, 0, 0, 0.44),
-      inset 0 0 0 1px rgba(150, 182, 216, 0.14);
+    --ring: #363a3f;                        /* = 面板视觉基准底色：选中环的间隙要"透"出面板 */
+    --glass-blur: blur(5px) saturate(2.2) contrast(1.08) brightness(1.12);
+    --glass-blur-panel: blur(10px) saturate(1.9) contrast(1.04) brightness(1.05);
+    --glass-surface:
+      linear-gradient(155deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 38%, rgba(255, 255, 255, 0.01) 62%, rgba(255, 255, 255, 0.14) 100%),
+      linear-gradient(180deg, rgba(22, 26, 32, 0.24), rgba(14, 17, 22, 0.18));
+    --glass-surface-panel:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.03) 40%, rgba(255, 255, 255, 0.02) 70%, rgba(255, 255, 255, 0.10) 100%),
+      linear-gradient(180deg, rgba(40, 44, 52, 0.54), rgba(24, 27, 33, 0.48));
+    --glass-rim:
+      inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.48),
+      inset 0 -1.5px 1px -0.5px rgba(255, 255, 255, 0.22),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.24),
+      inset -1px 0 0 0 rgba(255, 255, 255, 0.14),
+      0 0 0 0.75px rgba(0, 0, 0, 0.58);
+    --glass-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.34),
+      0 14px 34px -6px rgba(0, 0, 0, 0.54);
+    --glass-shadow-hover:
+      0 3px 10px rgba(0, 0, 0, 0.38),
+      0 18px 42px -6px rgba(0, 0, 0, 0.62);
+    --scrim-bg: rgba(10, 12, 16, 0.18);
+    --glass-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    --glass-rim-grad: linear-gradient(145deg,
+      rgba(255, 246, 234, 0.46) 0%,
+      rgba(255, 255, 255, 0.08) 46%,
+      rgba(138, 196, 255, 0.28) 100%);
+    --panel-bg:
+      linear-gradient(color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent),
+                      color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent)),
+      var(--glass-noise),
+      var(--glass-surface-panel);
+    --panel-shadow: var(--glass-shadow), var(--glass-rim);
+    --toast-bg:
+      linear-gradient(color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent),
+                      color-mix(in srgb, var(--accent) var(--glass-tint-alpha), transparent)),
+      var(--glass-noise),
+      var(--glass-surface);
+    --toast-shadow: var(--glass-shadow), var(--glass-rim);
     /* 轨道用半透明黑：暗底上白色叠加只会越叠越亮，会把轨道抬得比选中态还亮 */
     --seg-bg: rgba(0, 0, 0, 0.28);
     --seg-on-bg: color-mix(in srgb, var(--accent) 36%, var(--tint-mix));
     --seg-on-shadow: 0 1px 4px rgba(0, 0, 0, 0.40);
     --title-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
     --logo-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
-    --dock-fill: radial-gradient(130% 62% at 50% -18%, rgba(255, 255, 255, 0.30), transparent 62%),
-      color-mix(in srgb, var(--accent) 20%, rgba(16, 20, 26, 0.42));
-    --dock-edge: inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.55),
-      inset 0 -1.5px 1px -0.5px rgba(0, 0, 0, 0.45),
-      inset 0 0 22px -6px rgba(255, 255, 255, 0.22),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-    --dock-glow: 0 0 20px 1px color-mix(in srgb, var(--accent) 26%, transparent),
-      0 10px 24px rgba(0, 0, 0, 0.40);
-    --dock-glow-hover: 0 0 26px 2px color-mix(in srgb, var(--accent) 34%, transparent),
-      0 14px 30px rgba(0, 0, 0, 0.45);
+    --dock-fill:
+      linear-gradient(color-mix(in srgb, var(--accent) var(--dock-tint-alpha), transparent),
+                      color-mix(in srgb, var(--accent) var(--dock-tint-alpha), transparent)),
+      var(--glass-noise),
+      var(--glass-surface);
+    --dock-edge: var(--glass-rim);
+    --dock-glow: var(--glass-shadow);
+    --dock-glow-hover: var(--glass-shadow-hover);
     --dock-ink: var(--ink-strong);
-    --dock-reveal: rgba(255, 255, 255, 0.22);
+    --dock-reveal: rgba(255, 255, 255, 0.20);
     /* 深档反过来：底提亮一档、勾用深墨（闸门会自己判出来） */
     --chk-fill: #8cb5ee;
     --chk-ink: #141a20;
@@ -570,6 +678,12 @@
                   0 8px 28px -4px color-mix(in srgb, var(--chk-c, var(--accent)) 55%, transparent),
                   var(--note-shadow-hover);
     }
+  }
+  /* 深色极简炭灰：多彩档用顶部 2px 柔和色线区分分类，保持整体克制统一 */
+  [data-appearance="dark"][data-mode="multi"] .note {
+    box-shadow: var(--note-shadow),
+      inset 0 2px 0 0 color-mix(in srgb, var(--chk-c, var(--accent)) 56%, transparent),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   }
   /* 深浅色切换时整窗柔和过渡，避免硬跳 */
   .note .tint, .shell, .toast, .settings { transition: background-color 0.2s ease, color 0.2s ease; }
@@ -603,7 +717,7 @@
   [data-win="detach"] #dock, [data-win="detach"] #settings,
   [data-win="detach"] #setBtn, [data-win="detach"] #minBtn,
   [data-win="detach"] #searchWrap,
-  [data-win="detach"] .note .pop { display: none; }
+  [data-win="detach"] .note .pop, [data-win="detach"] .note .fold { display: none; }
   [data-win="detach"] .titlebar { padding: 10px 10px 4px 12px; gap: 6px; }
   [data-win="detach"] .title { font-size: 13px; letter-spacing: 1px; }
   /* 板边距要收：--board-pad 底部那 96px 是给 dock 让位的，小窗里没有 dock */
@@ -627,15 +741,20 @@
   /* ---------- 全局错误兜底：JS 报错时不白屏，显示可操作的覆盖层 ---------- */
   .error-overlay {
     position: fixed; inset: 0; z-index: 200;
-    background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px);
+    background: var(--scrim-bg);
+    backdrop-filter: blur(8px) saturate(1.2);
+    -webkit-backdrop-filter: blur(8px) saturate(1.2);
     display: flex; align-items: center; justify-content: center;
     animation: fadeIn 0.2s ease;
   }
   .error-overlay[hidden] { display: none; }
   .error-card {
-    width: 320px; padding: 28px 24px 20px; border-radius: 16px;
-    background: #fcfdff; border: 1px solid var(--hairline);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    position: relative;
+    width: 320px; padding: 28px 24px 20px; border-radius: 20px;
+    background: var(--panel-bg);
+    backdrop-filter: var(--glass-blur-panel);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
+    box-shadow: var(--panel-shadow);
     text-align: center;
   }
   .error-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.8; }
@@ -656,17 +775,29 @@
   /* ---------- 回收站面板 ---------- */
   .trash-panel {
     position: fixed; inset: 0; z-index: 150;
-    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px);
+    background: var(--scrim-bg);
+    backdrop-filter: blur(8px) saturate(1.2);
+    -webkit-backdrop-filter: blur(8px) saturate(1.2);
     display: flex; align-items: center; justify-content: center;
     animation: fadeIn 0.2s ease;
   }
   .trash-panel[hidden] { display: none; }
   .trash-box {
+    position: relative;
     width: 380px; max-height: 70vh; display: flex; flex-direction: column;
-    background: #fcfdff; border-radius: 16px; border: 1px solid var(--hairline);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); overflow: hidden;
+    background: var(--panel-bg); border-radius: 20px;
+    backdrop-filter: var(--glass-blur-panel);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
+    box-shadow: var(--panel-shadow); overflow: hidden;
   }
-  [data-appearance="dark"] .trash-box, [data-appearance="dark"] .error-card { background: #363a3f; }
+  /* 所有玻璃浮层共用 1px 对角渐变高光描边（左上暖白→右下微冷蓝），模拟玻璃边缘伪色散 */
+  .settings::after, .toast::after, .trash-box::after, .error-card::after {
+    content: ""; position: absolute; inset: 0; z-index: 10; border-radius: inherit;
+    padding: 1px; pointer-events: none;
+    background: var(--glass-rim-grad);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
   .trash-head { display: flex; align-items: center; padding: 16px 18px 12px; gap: 10px; }
   .trash-head .title { font-size: 15px; font-weight: 600; color: var(--ink); flex: 1; }
   .trash-head .count { font-size: 12px; color: var(--ink-muted); }
@@ -676,7 +807,7 @@
   .trash-list { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
   .trash-item {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-    border-radius: 10px; margin-bottom: 6px;
+    border-radius: 12px; margin-bottom: 6px;
     background: var(--seg-bg); border: 1px solid transparent;
     transition: background 0.15s, border-color 0.15s;
   }
@@ -687,7 +818,7 @@
   .trash-item .meta { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
   .trash-item .actions { display: flex; gap: 6px; flex-shrink: 0; }
   .trash-item .actions button {
-    padding: 5px 10px; border-radius: 7px; border: 1px solid var(--hairline);
+    padding: 5px 10px; border-radius: 8px; border: 1px solid var(--hairline);
     background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer;
     transition: background 0.15s, color 0.15s;
   }
@@ -706,6 +837,22 @@
 
   /* dock 里的回收站按钮 */
   #dock .trash-btn { position: relative; }
+  @media (prefers-reduced-transparency: reduce) {
+    :root {
+      --panel-bg: rgba(252, 253, 255, 0.96);
+      --toast-bg: rgba(252, 253, 255, 0.96);
+      --dock-fill: rgba(252, 253, 255, 0.96);
+    }
+    [data-appearance="dark"] {
+      --panel-bg: rgba(38, 42, 48, 0.96);
+      --toast-bg: rgba(38, 42, 48, 0.96);
+      --dock-fill: rgba(38, 42, 48, 0.96);
+    }
+    .dock.liquid-refract, .dock, .settings, .toast, .trash-box, .error-card {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
 </style>
 </head>
 <body>
@@ -744,6 +891,14 @@
   </div>
   <div class="board" id="board"></div>
 </div>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none;overflow:hidden">
+  <defs>
+    <filter id="dock-refraction" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage id="dockDispImg" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="14" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </defs>
+</svg>
 <div class="dock" id="dock">
   <button id="addNote" title="新建便签 (Ctrl+N)" aria-label="新建便签">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">

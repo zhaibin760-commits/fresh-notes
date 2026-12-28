@@ -3,14 +3,11 @@
 
 // 色板：多彩方案（蓝/绿/紫/橙/黄）
 export const COLORS = ['#cfe8ff', '#cdefdf', '#e2dbff', '#ffe0d1', '#fbf3c4'];
-// 深色不能用同一套粉彩压暗：亮度掉下来彩度跟着塌，实测是发灰的脏色。
-// 用 Radix Colors 暗色阶 step 6（比 step 5 亮一档，step 5 在深底+半透下颜色身份还是弱）。
-// lineup 是 sky/mint/iris/plum/grass —— orange/amber 低阶是棕色和橄榄色，深色卡上不清新。
-// 按位与浅色五组粉彩一一对应。
-export const DARK_TINTS = ['#144f7a', '#00544f', '#373a82', '#5d2a60', '#2a5333'];
-// 色点取同色相 step 11（官方把 11~12 定义为小尺寸/文字档）：step 9 是纯色底档，
-// 14px 的点上 iris/plum 会暗到看不见
-export const DARK_DOTS = ['#75c7f0', '#58d5ba', '#9eb1ff', '#e796f3', '#71d083'];
+// 深色极简炭灰阶：五张卡统一为克制的深炭灰底（仅保留极微冷暖差），
+// 分类主要靠顶部细色线、色点与勾选框标识，保持深色玻璃界面干净高级。
+export const DARK_TINTS = ['#23262d', '#212729', '#25242c', '#292426', '#282722'];
+// 色点采用 Catppuccin Mocha 柔和标识色，按位对应蓝 / 绿 / 紫 / 橙 / 黄
+export const DARK_DOTS = ['#89b4fa', '#a6e3a1', '#cba6f7', '#fab387', '#f9e2af'];
 // 勾选框的"本卡色相浓版"：浅档取 Radix 浅色阶 step 11（官方语义 = 小图标/文字档，
 // 按位对应上面五组粉彩的 sky/mint/iris/orange/amber），深档直接用 DARK_DOTS（step 11 深色阶）。
 // 值是从 @radix-ui/colors 包里读的，不是手打的

@@ -117,6 +117,92 @@ function makeChk(el, n) {
   return b;
 }
 
+// 长便签阈值：超过 3 行或 60 字，或渲染高度超过常规卡片阈值，失焦时自动收起
+const AUTO_COLLAPSE_LINES = 3;
+const AUTO_COLLAPSE_CHARS = 60;
+const AUTO_COLLAPSE_MIN_HEIGHT = { compact: 78, standard: 102, roomy: 134 };
+// 记录用户手动展开过的卡片 id：一旦手动展开，失焦就不再自动收起，必须手动收回
+const manuallyExpanded = new Set();
+
+export function isLongText(text) {
+  const value = String(text || '');
+  if (!value.trim()) return false;
+  return value.length > AUTO_COLLAPSE_CHARS || value.split(/\r?\n/).length > AUTO_COLLAPSE_LINES;
+}
+
+function isVisuallyTall(body) {
+  const density = document.documentElement?.dataset?.density || 'standard';
+  const threshold = AUTO_COLLAPSE_MIN_HEIGHT[density] || AUTO_COLLAPSE_MIN_HEIGHT.standard;
+  return Number.isFinite(body.scrollHeight) && body.scrollHeight > threshold;
+}
+
+// 启动时把已有的长卡片（未折叠）自动收起成常规高度，返回是否有卡片被收起
+export function autoCollapseLongNotes(container) {
+  const els = container ? container.querySelectorAll('.note') : [];
+  let changed = false;
+  for (const el of els) {
+    const id = el.dataset?.id;
+    const n = state.notes.find((x) => x.id === id);
+    if (!n || n.collapsed || manuallyExpanded.has(n.id)) continue;
+    const body = el.querySelector('.body');
+    if (!body) continue;
+    const text = body.innerText || body.textContent || n.text || '';
+    if (!isLongText(text) && !isVisuallyTall(body)) continue;
+    n.collapsed = true;
+    el.classList.add('collapsed');
+    body.contentEditable = 'false';
+    const fold = el.querySelector('.fold');
+    if (fold) syncFold(fold, n);
+    changed = true;
+  }
+  return changed;
+}
+
+function setCollapsed(el, body, n, collapsed, { manual = false } = {}) {
+  if (collapsed) {
+    n.collapsed = true;
+    manuallyExpanded.delete(n.id);
+  } else {
+    delete n.collapsed;
+    if (manual) manuallyExpanded.add(n.id);
+  }
+  el.classList.toggle('collapsed', !!n.collapsed);
+  body.contentEditable = n.collapsed ? 'false' : 'plaintext-only';
+  const fold = el.querySelector('.fold');
+  if (fold) syncFold(fold, n);
+  scheduleLayout();
+  saveNow();
+}
+
+// 折叠/展开按钮文案与按压态：建卡与多窗口同步都走这里
+export function syncFold(btn, n) {
+  const folded = !!n.collapsed;
+  const label = folded ? '展开' : '收起';
+  btn.title = label;
+  btn.setAttribute('aria-label', folded ? '展开这张卡片' : '收起这张卡片');
+  btn.setAttribute('aria-expanded', String(!folded));
+  btn.classList.toggle('on', folded);
+}
+
+// 折叠按钮：只把长卡片收成第一行摘要，不影响内容和独立小窗
+function makeFold(el, n, body) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'fold';
+  b.innerHTML =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+  syncFold(b, n);
+  b.addEventListener('pointerdown', (e) => {
+    // 防止标题栏拖拽或指针捕获吃掉折叠按钮的点击
+    e.stopPropagation();
+  });
+  b.onclick = (e) => {
+    e?.stopPropagation?.();
+    setCollapsed(el, body, n, !n.collapsed, { manual: true });
+  };
+  return b;
+}
+
 // 拆出按钮：主板上的按钮把这张卡变成独立小窗，小窗里由 CSS 隐藏（已经拆出去了）
 function makePop(n, onDetach) {
   const b = document.createElement('button');
@@ -136,6 +222,7 @@ function makePop(n, onDetach) {
 export function makeCard(n, idx, isDetach, onDelete, onDetach) {
   const el = document.createElement('div');
   el.className = 'note' + (n.kind === 'todo' ? ' todo' : '') + (n.done ? ' done' : '')
+    + (n.collapsed && !isDetach ? ' collapsed' : '')
     + (n.id === justAddedId || staggerAll ? ' pop-in' : '');
   el.style.setProperty('--i', idx); // stagger：逐张延迟入场
   el.dataset.id = n.id;             // 拖拽排序时按 DOM 顺序回写 notes 数组
@@ -150,11 +237,24 @@ export function makeCard(n, idx, isDetach, onDelete, onDetach) {
   registerDraggable(head, el, n, isDetach);
   if (n.kind === 'todo') head.appendChild(makeChk(el, n));
   head.appendChild(makeDots(el, n));
-  // 标题栏右侧操作区：拆出小窗 + 删除。贴右由这个 wrapper 负责，
-  // 小窗里 .pop 隐藏后删除键仍然贴右，不用为它再补一条 margin-left:auto
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.contentEditable = n.collapsed && !isDetach ? 'false' : 'plaintext-only';
+  body.textContent = n.text;
+  body.addEventListener('click', () => {
+    if (!n.collapsed || isDetach) return;
+    setCollapsed(el, body, n, false, { manual: true });
+    body.focus();
+  });
+
+  // 标题栏右侧操作区：收起/展开 + 拆出小窗 + 删除。贴右由这个 wrapper 负责，
+  // 小窗里 .fold / .pop 隐藏后删除键仍然贴右，不用为它再补一条 margin-left:auto
   const tools = document.createElement('div');
   tools.className = 'tools';
-  if (!isDetach) tools.appendChild(makePop(n, onDetach));
+  if (!isDetach) {
+    tools.appendChild(makeFold(el, n, body));
+    tools.appendChild(makePop(n, onDetach));
+  }
   const del = document.createElement('button');
   del.type = 'button';
   del.className = 'del'; del.title = '删除'; del.setAttribute('aria-label', '删除这张卡片');
@@ -164,10 +264,6 @@ export function makeCard(n, idx, isDetach, onDelete, onDetach) {
   tools.appendChild(del);
   head.appendChild(tools);
 
-  const body = document.createElement('div');
-  body.className = 'body';
-  body.contentEditable = 'plaintext-only';
-  body.textContent = n.text;
   body.oninput = () => {
     // 清空后残留的 <br> 会让 :empty 占位符失效，手动清掉
     if (body.textContent === '' && body.innerHTML !== '') body.innerHTML = '';
@@ -177,7 +273,25 @@ export function makeCard(n, idx, isDetach, onDelete, onDetach) {
   };
   // 失焦即落盘：接收端只保得住"当前正聚焦那张卡"的文本，打完字立刻点到别的窗口
   // 继续写，防抖里那 300ms 就会被对方的旧快照回退掉（勾和色已经走 saveNow，文字补这一刀）
-  body.onblur = () => saveNow();
+  // 如果内容较长且用户没有手动展开过，写完失焦时自动收起为第一行摘要
+  body.onblur = (e) => {
+    // 同步一次最新文本，避免粘贴后直接失焦时 n.text 仍是旧值
+    if (body.textContent === '' && body.innerHTML !== '') body.innerHTML = '';
+    n.text = body.textContent;
+    // 点卡片自己的按钮（折叠/色点/勾选/拆出/删除）时先不自动收起，
+    // 否则 blur 先把卡片折叠、紧接着 fold 的 onclick 又把它弹回展开
+    if (e && e.relatedTarget && typeof el.contains === 'function' && el.contains(e.relatedTarget)) {
+      saveNow();
+      return;
+    }
+    const text = body.innerText || body.textContent || '';
+    if (!isDetach && !n.collapsed && !manuallyExpanded.has(n.id) &&
+        (isLongText(text) || isVisuallyTall(body))) {
+      setCollapsed(el, body, n, true);
+      return;
+    }
+    saveNow();
+  };
 
   el.appendChild(head);
   el.appendChild(body);

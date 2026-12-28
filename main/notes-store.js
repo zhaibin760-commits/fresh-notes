@@ -28,6 +28,7 @@ function isValidNote(note) {
   if (note.kind !== 'note' && note.kind !== 'todo') return false;
   if (typeof note.done !== 'boolean') return false;
   if ('detached' in note && typeof note.detached !== 'boolean') return false;
+  if ('collapsed' in note && typeof note.collapsed !== 'boolean') return false;
   if ('deletedAt' in note && !Number.isFinite(note.deletedAt)) return false;
   if ('bounds' in note && !isFiniteBounds(note.bounds)) return false;
   return true;
@@ -82,7 +83,9 @@ function createNotesStore({
   }
 
   function readShape(file) {
-    return unwrapNotes(jsonStorage.read(file));
+    const shape = unwrapNotes(jsonStorage.read(file));
+    if (!shape) return null;
+    return validateSnapshot({ ...shape, revision: 0 }) ? shape : null;
   }
 
   function load() {
@@ -95,6 +98,7 @@ function createNotesStore({
       let primary = null;
       try {
         primary = readShape(notesFile);
+        if (!primary) logCrash?.('notes.json 结构校验失败，回退备份');
       } catch (error) {
         logCrash?.('notes.json 解析失败，回退备份: ' + error.message);
       }

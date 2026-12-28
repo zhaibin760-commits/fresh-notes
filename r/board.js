@@ -3,7 +3,7 @@
 // 逐行瀑布流布局（绝对定位）在 layout.js。
 import { COLORS } from './palette.js';
 import { state, saveNow, moveToTrash, restoreFromTrash } from './store.js';
-import { makeCard, paintNoteColors, syncChk, setJustAdded, setStaggerAll } from './card.js';
+import { makeCard, paintNoteColors, syncChk, syncFold, autoCollapseLongNotes, setJustAdded, setStaggerAll } from './card.js';
 export { restyleNotes } from './card.js'; // main.js / settings.js 从这里取，保持原导入路径
 import { invalidateReveal } from './reveal.js';
 import { layoutBoard, scheduleVisibilityUpdate } from './layout.js';
@@ -29,6 +29,7 @@ function applySearchFilter() {
     const n = byId.get(el.dataset.id);
     if (!q || !n) {
       el.classList.remove('search-hidden');
+      if (n) el.classList.toggle('collapsed', !!n.collapsed && !state.cardId);
       if (body.dataset.hl === '1') {
         body.textContent = n ? n.text : body.textContent;
         delete body.dataset.hl;
@@ -38,6 +39,8 @@ function applySearchFilter() {
     const matched = n.text.toLowerCase().includes(q);
     el.classList.toggle('search-hidden', !matched);
     if (matched) {
+      // 搜索命中时临时展开视觉（不改 n.collapsed），避免第 3 行之后的关键词高亮被遮住
+      el.classList.remove('collapsed');
       // 每次都重新高亮：搜索词可能变了，不能靠 dataset.hl 跳过。
       // 用文本节点拼装而不是 innerHTML 替换：先转义再跑正则会把 "&amp;" 这类实体
       // 本身当成匹配对象（搜 "amp" 时），mark 插进实体中间就是畸形 HTML（XSS 面也大）
@@ -54,10 +57,13 @@ function applySearchFilter() {
       }
       if (last < n.text.length) body.appendChild(document.createTextNode(n.text.slice(last)));
       body.dataset.hl = '1';
-    } else if (body.dataset.hl === '1') {
-      // 之前匹配现在不匹配了，恢复纯文本
-      body.textContent = n.text;
-      delete body.dataset.hl;
+    } else {
+      el.classList.toggle('collapsed', !!n.collapsed && !state.cardId);
+      if (body.dataset.hl === '1') {
+        // 之前匹配现在不匹配了，恢复纯文本
+        body.textContent = n.text;
+        delete body.dataset.hl;
+      }
     }
   });
   // 卡片的显隐变了，占位要重排（藏起来的不再占位，放出来的要补进队伍）
@@ -177,9 +183,14 @@ function syncDom() {
     const el = els[i];
     el.classList.toggle('todo', n.kind === 'todo');
     el.classList.toggle('done', !!n.done);
+    const isCollapsed = !!n.collapsed && !state.cardId;
+    el.classList.toggle('collapsed', isCollapsed);
     const chk = el.querySelector('.chk');
     if (chk) syncChk(chk, n);
+    const fold = el.querySelector('.fold');
+    if (fold) syncFold(fold, n);
     const body = el.querySelector('.body');
+    if (body) body.contentEditable = isCollapsed ? 'false' : 'plaintext-only';
     // 正在编辑的这张不重写 textContent：会把光标甩到开头
     if (body && document.activeElement !== body && body.textContent !== n.text) {
       body.textContent = n.text;
@@ -195,6 +206,10 @@ function mount() {
   setStaggerAll(true); // 首次加载：所有卡片依次浮现
   render();
   setStaggerAll(false);
+  if (!isDetach && autoCollapseLongNotes(board)) {
+    layoutBoard();
+    saveNow();
+  }
 }
 
 function createItem(kind) {
@@ -238,6 +253,12 @@ board.addEventListener('click', (e) => {
     closeSearch();
     const body = e.target.closest('.body');
     setTimeout(() => body.focus(), 0);
+    return;
+  }
+  // 点击看板空白处时主动失焦当前编辑中的卡片，确保长便签可靠触发自动收起
+  if (!e.target.closest('.note')) {
+    const active = document.activeElement;
+    if (active && active.classList?.contains('body') && board.contains(active)) active.blur();
   }
 });
 

@@ -58,6 +58,22 @@ test('load falls back to the previous atomic backup and preserves the corrupt fi
   assert.match(logs[0], /解析失败/);
 });
 
+test('load rejects schema-invalid notes.json, preserves it, and falls back to backup', () => {
+  const directory = temporaryDirectory();
+  const file = path.join(directory, 'notes.json');
+  const invalidContent = JSON.stringify({ v: 1, notes: [{ id: 'bad' }], trash: [] });
+  fs.writeFileSync(file, invalidContent, 'utf8');
+  fs.writeFileSync(file + '.bak', JSON.stringify({ v: 1, notes: [note('safe')], trash: [] }), 'utf8');
+  const logs = [];
+  const store = createStore(directory, { logCrash: (message) => logs.push(message) });
+
+  const loaded = store.load();
+
+  assert.equal(loaded.notes[0].id, 'safe');
+  assert.equal(fs.readFileSync(file + '.corrupt', 'utf8'), invalidContent);
+  assert.match(logs[0], /结构校验失败/);
+});
+
 test('valid saves are atomic, versioned and backed up', () => {
   const directory = temporaryDirectory();
   let clock = Date.UTC(2026, 0, 1);

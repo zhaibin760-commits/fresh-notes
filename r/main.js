@@ -6,6 +6,7 @@ import { renderSettings } from './settings.js';
 import { notify } from './ui.js';
 import { refreshTrashBadge, refreshTrashPanel } from './trash.js';
 import { normalizeNotes } from './note-model.js';
+import { initDockLiquidGlass } from './liquid-glass.js';
 import './chrome.js';
 
 // 渲染端异常主进程收不到（不走同一套 uncaughtException），不转发出去的话
@@ -59,6 +60,7 @@ window.api.onCardReturned((id, bounds) => onCardReturned(id, bounds));
 // 免得卡片先按旧主题画一遍、紧接着又被重画
 Promise.all([loadSettingsIntoState(), loadNotesIntoState()]).then(() => {
   mount();
+  initDockLiquidGlass();
   restoreDetached();
   recoverFromEmergencyBackup();
   refreshTrashBadge(); // 数据加载完后刷新回收站徽章（模块加载时数据还没到）

@@ -207,3 +207,16 @@ test('normalizeNotes 对每条数据走迁移（缺字段仍能补齐）', () =>
   assert.equal(notes[0].kind, 'note');
   assert.equal(notes[0].done, false);
 });
+
+test('normalizeNotes 与 mergeInto 保留并同步 collapsed 标记', () => {
+  const [folded] = normalizeNotes([{ id: 'c1', text: 'long', collapsed: true }]);
+  assert.equal(folded.collapsed, true);
+  const [expanded] = normalizeNotes([{ id: 'c2', text: 'short', collapsed: false }]);
+  assert.equal('collapsed' in expanded, false);
+
+  const keep = { id: 'c1', text: 'long', color: 0, kind: 'note', done: false };
+  mergeInto(keep, { ...keep, collapsed: true }, false);
+  assert.equal(keep.collapsed, true);
+  mergeInto(keep, { ...keep, collapsed: false }, false);
+  assert.equal('collapsed' in keep, false);
+});
